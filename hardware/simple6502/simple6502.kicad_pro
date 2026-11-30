@@ -82,15 +82,23 @@
           ""
         ],
         [
-          "courtyards_overlap|101641794|98775000|46f4b002-b114-4a01-b6b7-de1f9426993d|cdae99f9-4556-476a-81f8-3dd0d078dfb4",
+          "courtyards_overlap|101615033|98775000|46f4b002-b114-4a01-b6b7-de1f9426993d|cdae99f9-4556-476a-81f8-3dd0d078dfb4",
           ""
         ],
         [
-          "courtyards_overlap|103236025|136555000|6c57c356-0851-4b3d-adaf-8d6bed5f192d|ec546f31-f213-49d3-b8a1-9f70108ae640",
+          "courtyards_overlap|103655000|136555000|6c57c356-0851-4b3d-adaf-8d6bed5f192d|ec546f31-f213-49d3-b8a1-9f70108ae640",
           ""
         ],
         [
-          "courtyards_overlap|108669395|139755000|5fac7ac1-ed8c-49ab-99d0-0c561b0e20b4|6c57c356-0851-4b3d-adaf-8d6bed5f192d",
+          "courtyards_overlap|108665164|139755000|5fac7ac1-ed8c-49ab-99d0-0c561b0e20b4|6c57c356-0851-4b3d-adaf-8d6bed5f192d",
+          "Resistors under socket"
+        ],
+        [
+          "silk_edge_clearance|50000000|127650000|9990e25f-3bfc-4ca2-94db-511fd98ba9b1|9e9be078-3a53-4af9-9b7d-955ad553567d",
+          ""
+        ],
+        [
+          "silk_edge_clearance|50000000|136850000|9990e25f-3bfc-4ca2-94db-511fd98ba9b1|43710b95-498c-4b6a-9bef-742099af33c5",
           ""
         ]
       ],
