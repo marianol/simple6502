@@ -174,19 +174,48 @@ cmd55_bytes:
 acmd41_bytes:
   .byte $69, $40, $00, $00, $00, $01
 
-; Check this delay expand it to receive the delay time in a register
-; and add it as a BIOS routine
 ; delay_ms:
-; Total delay including JRS/RTS = 2584 cycles = 1.401ms @ 1.8432MHz 
+; Wait for A milliseconds and do nothing else. A = 0 returns at once and 255 is the longest
+; wait (call it again for more). A, X, Y and the flags come back as they were.
+;
+;   dex
+;   lda #15
+;   jsr delay_ms
+;   sec               ; this runs ~15 ms after the dex
+;
+; 1 ms is 1843.2 cycles at 1.8432 MHz. Each ms here takes 1844 cycles, so a delay is never
+; shorter than asked. The call adds 43 cycles (23 us) once, the JSR and RTS and saving and
+; restoring the registers included: N ms take 1844 * N + 43 cycles (0 ms takes 45).
+; An interrupt during the delay makes it longer, the 10 ms TOCKS tick takes about 54 cycles.
+; The routine must stay inside one page: a taken branch that crosses a page costs one more cycle,
+; and the inner loop would pay it 60 times per ms. The build checks it (see the end of the routine).
+; @todo add it as a BIOS routine (jump table slot)
 delay_ms:
-  ldy  #2       ; 2 cycles
-  ldx  #0       ; 2 cycles
-  @loop:   
-    dex         ; 2 cycles
-    bne  @loop  ; 1277 cycles (3+2 cycles * 255 in loop) + 2 cycles at end
-    dey         ; 510 cycles > 2 cycles * 255
-    bne  @loop  ; 2566 (1277+2+3 cycles * 2 in loop) + 2 cycles at end
-    ; 2584 Cycles = 4 ldx/y + 2568 loop + 6 JSR + 6 RTS
-  rts
+  php                   ; 3 cycles | keep the flags
+  pha                   ; 3 cycles | keep A, it is the ms count and also the counter below
+  phx                   ; 3 cycles
+  phy                   ; 3 cycles
+  cmp #0                ; 2 cycles | 0 ms: nothing to wait for ('dec A' would wrap it to 256)
+  beq @done             ; 2/3 cycles
+@ms:                    ; --- one ms is 1844 cycles ---
+  ldy #6                ; 2 cycles | outer loop 6 times
+@outer:
+  ldx #60               ; 2 cycles | inner loop 60 times, 5 cycles each (299 in all)
+@inner:
+  dex                   ; 2 cycles
+  bne @inner            ; 2/3 cycles
+  dey                   ; 2 cycles
+  bne @outer            ; 2/3 cycles | the two loops take 6 * (2 + 299 + 2 + 3) - 1 = 1835 cycles
+  nop                   ; 2 cycles | pads the ms to 1844 cycles
+  dec A                 ; 2 cycles | ms left
+  bne @ms               ; 2/3 cycles
+@done:
+  ply                   ; 4 cycles
+  plx                   ; 4 cycles
+  pla                   ; 4 cycles
+  plp                   ; 4 cycles
+  rts                   ; 6 cycles
+delay_ms_end:
+.assert (delay_ms >> 8) = ((delay_ms_end - 1) >> 8), lderror, "delay_ms crosses a page boundary, its timing would be wrong"
 
 
