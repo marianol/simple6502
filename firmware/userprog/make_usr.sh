@@ -8,6 +8,8 @@
 #
 # Output goes to ./out (next to this script): .o, .lst, .lbl, .bin and .hex.
 # Paste the .hex into the terminal after typing L in the monitor.
+# The last thing it prints is the address of every label (the local @labels are
+# left out), to know where to jump when the program is in memory.
 #
 # This folder does not depend on the ROM build. The only thing it needs from the
 # BIOS is the jump table include (bios_jumptable.inc). It looks for it here
@@ -22,7 +24,7 @@ set -o errexit
 set -o nounset
 
 if [[ "${1-}" =~ ^-*h(elp)?$ ]]; then
-    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
     exit
 fi
 
@@ -43,7 +45,9 @@ file=$(basename -- "${1:-userprg.s}")
 filename="${file%.*}"
 
 echo "Compiling $filename."
-ca65 -vvv --cpu 65C02 -I . -I "$bios_inc" -l ./out/"$filename".lst -o ./out/"$filename".o "$file"
+# -g puts every label in the object file, so the label list at the end is complete even if the
+# source has no .debuginfo line.
+ca65 -g -vvv --cpu 65C02 -I . -I "$bios_inc" -l ./out/"$filename".lst -o ./out/"$filename".o "$file"
 echo "Linking $filename using $ldconfig memory configuration."
 ld65 -C "$ldconfig" out/"$filename".o -o out/"$filename".bin -Ln out/"$filename".lbl
 echo "Generating Intel HEX at offset $loadaddr."
@@ -56,3 +60,7 @@ echo "--- binary ---"
 xxd -u -g 1  ./out/"$filename".bin
 echo "--- Intel HEX (paste into WozMon after 'L') ---"
 cat ./out/"$filename".hex
+echo "--- Labels: in the monitor type the address and R to run one ---"
+# The linker label file has lines like 'al 000317 .SPI_transfer'. Show the last 4 digits of the
+# address and the name, sorted by address, without the local labels (they start with @).
+awk '$1 == "al" && $3 !~ /^\.@/ { printf "  %s  %s\n", toupper(substr($2, 3)), substr($3, 2) }' ./out/"$filename".lbl | sort
