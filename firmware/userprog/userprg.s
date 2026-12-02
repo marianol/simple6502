@@ -65,6 +65,35 @@ SPI_PORT    = VIA1_PORTA
 SPI_DDR     = VIA1_DDRA 
 
 
+; VIA_led_init:
+; Init VIA Port B as output 
+; Port B has a Bank of LEDs we will use for signaling
+VIA_led_init:
+  phx
+  phy
+  pha
+  ldx #0                ; VIA 1
+  ldy #1                ; PORT B
+  lda #$FF              ; DDR Set all pins on port B to output
+  jsr BIOS_VIA_SET_DDR  ; Ser VIA1_DDRB 
+  pla
+  ply
+  plx  
+  rts                   ; VIA_led_init
+
+; VIA_led_set:
+; Set VIA Port B LED pattern from A (LED Bank)
+VIA_led_set:
+  phx
+  phy
+  ldx #0                ; VIA 1
+  ldy #1                ; PORT B
+  jsr BIOS_VIA_WRITE    ; write A to port B
+  ply
+  plx
+  rts                   ; VIA_led_set
+
+
 ; SPI_setup:
 ; Initialize SPI on VIA port in SPI_PORT 
 ; using bit 6 (MISO) as input and the rest as output 
@@ -73,16 +102,20 @@ SPI_DDR     = VIA1_DDRA
 ; Preserves: A,Y,X
 SPI_setup:
   pha
+  ; preload ORA so ~CS is high (disbled) at start
+  lda #SPI_CS1_DIS  ; Set ~CS to high, CLK, MOSI & MISO low
+  sta SPI_PORT
   lda #<~SPI_MISO   ; Set MISO as input (0) and the rest as output (1) (<~ inverts and uses the low byte)
   sta SPI_DDR       ; Set pin directions
-  lda #SPI_CS1_DIS  ; Set ~CS to high, CLK, MOSI & MISO low
-  sta SPI_PORT      ; 
+  ; do not think I need this since I preloaded ORA before BBR
+  ; lda #SPI_CS1_DIS  ; Set ~CS to high, CLK, MOSI & MISO low
+  ; sta SPI_PORT      ; 
 
-  ; Init and signal init on port B LEDs
-  lda #$FF ; Set all pins on port B to output
-  sta VIA1_DDRB     ; $7F22  VIA1_DDRB > init port B
+  ; signal we are fine with Port B LEDs 
+  ; @todo: this is for test needs to be removed
+  jsr VIA_led_init  
   lda #%11000000    ; put a bit pattern in port B
-  sta VIA1_PORTB    ; $7F20 > VIA1_PORTB
+  jsr VIA_led_set
 
   pla
   rts               ; SPI_setup
@@ -110,25 +143,24 @@ SPI_transfer:
 @bit_loop:
     rol A                 ; 2 cycles | Shift MSB of A into Carry, the previous MISO bit (in Carry) goes into A LSB
     bcc @write_zero       ; 2/3 cycles | MSB is 0
-    ; fall through = MSB is 1
+    ; fall through, MSB is 1
     ; Send a 1 (MOSI High, SCLK Low)
     ldx #SPI_MOSI_HI      ; 2 cycles | MOSI High - CS and CLK low
     stx SPI_PORT          ; 4 cycles | Set MOSI data line
-    bra @sample           ; 3 cycles | Branch Always to sample MISO @todo: should change this to make it more compatible
+    bmi @sample_miso      ; 3 cycles | Branch Always (Bit7/MOSY=1) to sample MISO 
     
-@write_zero:
-    ; Send a 0 (MOSI Low, SCLK Low)
+@write_zero:              ; Send a 0 (MOSI Low, SCLK Low)
     ldx #SPI_MOSI_LO      ; 2 cycles | MOSI, CS and CLK low
     stx SPI_PORT          ; 4 cycles | Set MOSI data line
     ; fall through to sample MISO
-@sample:                  ; --- SPI is full duplex - Send MOSI and Sample MISO ---
+@sample_miso:             ; --- SPI is full duplex - Send MOSI and Sample MISO ---
     inc SPI_PORT          ; 6 cycles | SCLK HIGH
     bit SPI_PORT          ; 4 cycles | Copy MISO (PA6) to Overflow flag (V) 
                           ; also copies bit 7 MOSI to N flag we ignore it
     bvc @miso_low         ; 2/3 cycles | test V for the read value branch on MISO = 0
     ; fall through MISO = 1
     sec                   ; 2 cycles | If V=1, MISO high -> Set Carry to rotate into A
-    bra @clock_down       ; 3 cycles | done finish clock cycle
+    bcs @clock_down       ; 3 cycles | Always branches, we are done finish clock cycle
 @miso_low:
     clc                   ; 2 cycles | If V=0, MISO low -> Clear Carry to rotate into A
     ; fall through to finish clock cycle
@@ -160,6 +192,42 @@ SPI_CS1_disable:
   sta SPI_PORT      
   pla
   rts
+
+; SPI_Stress_Test:
+; Will send 255 bytes (from 00 to FF) via SPI usign SPI_Transfer
+; Used for timing test and stress testing.
+; Stores the received bytes in RAM at $0500 to $05FF 
+; Using this with an Arduino Uno as a slave, the Arduino has a quirk that
+; needs toggling CS after every byte, to force the Arduino's SPI hardware 
+; bit counter back to 0 before every byte, preventing one glitch from corrupting 
+; the rest of the stream.
+
+SPI_stress_test:
+  ldx #0
+  @loop:
+    ; --- Assert CS LOW
+    jsr SPI_CS1_enable
+    txa
+    ; sta $500,x
+    jsr SPI_transfer    ; tx via SPI
+    sta $0500,x         ; store received byte
+    ; --- Deassert CS HIGH after transfer (resets Arduino bit counter!) ---
+    jsr SPI_CS1_disable
+    lda #100    
+    jsr delay_ms        ; delay 100ms
+    inx
+    bne @loop
+  rts                   ; SPI_Stress_Test
+
+; SPI_send_byte:
+; Sends byte in ZP $20 via SPI
+SPI_send_byte:
+    jsr SPI_CS1_enable
+    lda $20
+    jsr SPI_transfer
+    jsr SPI_CS1_disable
+    rts                   ; SPI_Send_Byte
+
 
 
 
