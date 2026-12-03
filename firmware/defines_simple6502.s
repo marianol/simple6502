@@ -98,6 +98,10 @@ VIA_IFR_T1         = %01000000
 VIA_T1_10MS        = 18430
 
 
+; ### RAM Buffers ###
+IN_BUF  = $0200         ; WozMon input buffer, 128 bytes, $0200-$027F
+BUF_LEN = $7F           ; 127 characters max (reserves 1 byte for $00)
+
 ; ### Useful Constants ###
 ; ASCII 
 CR      = $0D

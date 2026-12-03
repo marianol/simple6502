@@ -25,9 +25,8 @@
 ; Page 0 Variables (XAML..MODE) are declared in zeropage.s so that
 ; the BIOS Intel HEX routines can share them as zero page.
 
-; Other Variables
 
-IN              = $0200         ;  Input buffer is 128 bytes, $0200–$027F,
+; The input buffer (IN_BUF) is declared in defines_simple6502.s
 
 .segment "WOZMON"  
 WOZMON:
@@ -62,7 +61,7 @@ NEXTCHAR:
                 CMP     #$60           ;* Lower case?
                 BMI     GO_ON          ;* Nope, go on
                 AND     #$5F           ;* convert to Upper case ASCII
-GO_ON:          STA     IN,Y           ; Add to text buffer.
+GO_ON:          STA     IN_BUF,Y           ; Add to text buffer.
                 JSR     ECHO           ; Display character.
                 CMP     #$0D           ; CR?
                 BNE     NOTCR          ; No.
@@ -77,7 +76,7 @@ SETSTOR:
 BLSKIP:
                 INY                    ; Advance text index.
 NEXTITEM:
-                LDA     IN,Y           ; Get character.
+                LDA     IN_BUF,Y           ; Get character.
                 CMP     #$0D           ; CR?
                 BEQ     GETLINE        ; Yes, done this line.
                 CMP     #$2E           ; "."?
@@ -91,7 +90,7 @@ NEXTITEM:
                 STX     H              ;    and H.
                 STY     YSAV           ; Save Y for comparison
 NEXTHEX:
-                LDA     IN,Y           ; Get character for hex test.
+                LDA     IN_BUF,Y           ; Get character for hex test.
                 EOR     #$30           ; Map digits to $0-9.
                 CMP     #$0A           ; Digit?
                 BCC     DIG            ; Yes.
