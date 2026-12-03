@@ -106,6 +106,7 @@ BUF_LEN = $7F           ; 127 characters max (reserves 1 byte for $00)
 ; ASCII 
 CR      = $0D
 LF      = $0A
+BEL     = $07
 BS      = $08
 DEL     = $7F 
 SPACE   = $20

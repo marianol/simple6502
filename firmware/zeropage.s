@@ -136,5 +136,7 @@ BASIC_STARTED:          ; non-zero once BASIC has been cold started. The BIOS re
                         ; if it is set, because a warm start needs what the cold start sets up.
 MACHINE_CONFIG:         ; One bit per peripheral, set when the BIOS found and initialized it. The BIOS
   .res 1                ; reset clears it. Programs may read it, the bits are BIOS_CFG_* in bios_jumptable.inc.
+GETLINE_FLAGS:         ; Option flags of the serial_getline call in progress (GETLINE_* in bios_jumptable.inc).
+  .res 1                ; Set from A on every call, only meaningful while serial_getline runs.
 .assert * <= $100, error, "zero page: BIOS system block runs past the end of the zero page"
 .assert TOCKS > BASIC_ZP_END, error, "zero page: BIOS system block overlaps the BASIC variables"

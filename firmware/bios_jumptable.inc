@@ -37,6 +37,11 @@ BIOS_VIA_CONFIG     = BIOS_JUMPTABLE + 13*3 ; $8027 check VIA (X = VIA index), c
 BIOS_VIA_SET_DDR    = BIOS_JUMPTABLE + 14*3 ; $802A set DDR (X = VIA index, Y = port 0/1, A = DDR pattern, 1 = output)
 BIOS_VIA_READ       = BIOS_JUMPTABLE + 15*3 ; $802D read port (X = VIA index, Y = port 0/1) -> returns A
 BIOS_VIA_WRITE      = BIOS_JUMPTABLE + 16*3 ; $8030 write port (X = VIA index, Y = port 0/1, A = data)
+BIOS_SERIAL_GETLINE = BIOS_JUMPTABLE + 17*3 ; $8033 read a line into IN_BUF (null-terminated). A = GETLINE_* flags (0 = defaults), returns Y = length (0..127)
+; BIOS_SERIAL_GETLINE option flags (pass in A, OR them together). Enter ends the line with CR, so set the
+; terminal to send CR or CR+LF: a terminal that sends only LF is not supported.
+GETLINE_NOECHO      = %10000000         ; bit 7: do not echo the typed characters (passwords)
+GETLINE_UPPER       = %01000000         ; bit 6: convert a-z to A-Z
 
 
 

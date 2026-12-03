@@ -381,9 +381,9 @@ serial_out:
   poll_acia: ; polling mode until ready to TX
     lda ACIA_STATUS 
     and #ACIA_TDRE     ; looking at Bit 1 TX Data Register Empty > High = Empty
-    beq poll_acia     ; polling loop if empty
+    beq poll_acia      ; polling loop if empty
   pla
-  sta ACIA_DATA       ; output char in A to TDRE
+  sta ACIA_DATA        ; output char in A to TDRE
   rts
 
 ; serial_poll:
@@ -409,7 +409,8 @@ serial_poll:
 ; Takes the byte received by that ACIA and returns it in A (accumulator)  
 ; if a byte was received sets the Carry Flag, if not it clears it
 ; Same as serial_poll, but echoes the received byte back to the terminal.
-;
+; - A holds the received byte on return
+; - X, Y preserved
 serial_in:
   jsr serial_poll   ; non-blocking read, no echo
   bcc @no_data      ; nothing received, carry already clear
@@ -447,6 +448,94 @@ serial_out_str:
   @null_found:
   rts
 
+; serial_getline:
+; Read a line of text ending in CR from serial into IN_BUF
+; IN_BUF has a max 128 chars (127 + null terminator)
+;
+; Inputs:  A = option flags (0 = defaults: echo on, no case conversion)
+;              GETLINE_NOECHO ($80) do not echo typed characters or backspaces
+;                             (e.g. passwords). The newlines and the '*' that
+;                             Escape prints are still sent.
+;              GETLINE_UPPER  ($40) store and echo a-z as A-Z
+;          The user types on the serial terminal.
+; Outputs: IN_BUF contains null-terminated string (CR/LF stripped)
+;          Y = length of string (0..127)
+; Clobbers: A, Y. Uses GETLINE_FLAGS in zero page.
+;
+; Keys: CR ends the line, BS or DEL delete the last character, ESC cancels the
+; line and starts over, other control characters are ignored. When the buffer
+; is full further characters are dropped and a Bell is sent.
+;
+; Terminal setup: a line ends ONLY with CR. A terminal that sends LF alone is
+; not supported (the LF is ignored and the line never ends). Set the terminal
+; to send CR or CR+LF when Enter is pressed.
+serial_getline:
+        sta GETLINE_FLAGS       ; Keep the option flags (bit 7 = no echo, bit 6 = uppercase)
+  @restart:
+        jsr out_crlf            ; Start on a fresh line
+        ldy #$00                ; Buffer index = 0
+  @poll:
+        jsr serial_in_raw       ; Wait for an incoming byte (no echo)
+        ; --- Check Control Characters ---
+        cmp #CR                 ; Enter / Return?
+        beq @done
+        cmp #LF                 ; Ignore stray LF if terminal sends CR+LF
+        beq @poll
+        cmp #ESC                ; Escape? (Cancel & reset line, like Wozmon)
+        beq @escape
+        ; treat backspace and delete the same way
+        cmp #BS                 ; Backspace ($08)?
+        beq @backspace
+        cmp #DEL                ; Delete ($7F)?
+        beq @backspace
+        ; --- Filter Non-Printable Characters ---
+        cmp #SPACE              ; Ignore other control chars (< $20)
+        bcc @poll
+        ; --- Enforce Buffer Limit ---
+        cpy #BUF_LEN            ; Is buffer full (127 chars)?
+        bcc @room               ; No, keep the character
+        lda #BEL                ; Yes, drop the character and ring the bell
+        jsr serial_out
+        bra @poll
+  @room:
+        ; --- Optional upper case conversion ---
+        bit GETLINE_FLAGS       ; V flag = bit 6 (uppercase), N flag = bit 7 (no echo)
+        bvc @store
+        cmp #'a'                ; Only a-z are converted
+        bcc @store
+        cmp #'z'+1
+        bcs @store
+        and #$DF                ; Clear bit 5: a-z -> A-Z
+  @store:
+        sta IN_BUF,Y            ; Save to buffer
+        bit GETLINE_FLAGS       ; N flag = bit 7 (no echo)
+        bmi @next               ; No echo requested
+        jsr serial_out          ; Echo character back to terminal
+  @next:
+        iny                     ; Advance buffer index
+        bra @poll               ; Always loops (Y <= 127)
+  @backspace:
+        tya                     ; Already at start of line? (sets Z from Y)
+        beq @poll               ; Nothing to delete, ignore
+        dey                     ; Move buffer index back 1
+        bit GETLINE_FLAGS       ; N flag = bit 7 (no echo)
+        bmi @poll               ; Nothing was echoed, so nothing to undo on screen
+        lda #BS                 ; Erase the character on screen: BS moves the cursor
+        jsr serial_out          ; left, SPACE overwrites it, BS moves back again
+        lda #SPACE
+        jsr serial_out
+        lda #BS
+        jsr serial_out
+        bra @poll
+  @escape:
+        lda #'*'                ; Print '*' to indicate line canceled and starts again
+        jsr serial_out
+        bra @restart            ; New line and reset index to 0, keeps the flags
+  @done:
+        lda #$00                ; Null-terminate the string in IN_BUF
+        sta IN_BUF,Y
+        jsr out_crlf            ; Move cursor to next line before returning
+        rts
 ; # Helper Routines for Serial Comms
 
 ; serial_out_hex:
