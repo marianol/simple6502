@@ -193,15 +193,26 @@ SPI_CS1_disable:
   pla
   rts
 
+; SPI_send_byte:
+; Sends byte in $20 via SPI handles CS for you. 
+; this is for testing, and uses ZP to make test easy via WozMon
+SPI_send_byte:
+    jsr SPI_CS1_enable
+    lda $20               
+    jsr SPI_transfer
+    jsr SPI_CS1_disable
+    rts                   ; SPI_Send_Byte
+
+
 ; SPI_Stress_Test:
-; Will send 255 bytes (from 00 to FF) via SPI usign SPI_Transfer
+; Will send and receive 255 bytes (from 00 to FF) via SPI usign SPI_Transfer
 ; Used for timing test and stress testing.
 ; Stores the received bytes in RAM at $0500 to $05FF 
 ; Using this with an Arduino Uno as a slave, the Arduino has a quirk that
 ; needs toggling CS after every byte, to force the Arduino's SPI hardware 
 ; bit counter back to 0 before every byte, preventing one glitch from corrupting 
 ; the rest of the stream.
-
+; @todo: it may be useful to change this to send a chunk of RAM via SPI
 SPI_stress_test:
   ldx #0
   @loop:
@@ -219,14 +230,7 @@ SPI_stress_test:
     bne @loop
   rts                   ; SPI_Stress_Test
 
-; SPI_send_byte:
-; Sends byte in ZP $20 via SPI
-SPI_send_byte:
-    jsr SPI_CS1_enable
-    lda $20
-    jsr SPI_transfer
-    jsr SPI_CS1_disable
-    rts                   ; SPI_Send_Byte
+
 
 
 
@@ -243,7 +247,7 @@ acmd41_bytes:
   .byte $69, $40, $00, $00, $00, $01
 
 ; delay_ms:
-; Wait for A milliseconds and do nothing else. A = 0 returns at once and 255 is the longest
+; Wait for A milliseconds(ish) and do nothing else. A = 0 returns at once and 255 is the longest
 ; wait (call it again for more). A, X, Y and the flags come back as they were.
 ;
 ;   dex
@@ -252,12 +256,11 @@ acmd41_bytes:
 ;   sec               ; this runs ~15 ms after the dex
 ;
 ; 1 ms is 1843.2 cycles at 1.8432 MHz. Each ms here takes 1844 cycles, so a delay is never
-; shorter than asked. The call adds 43 cycles (23 us) once, the JSR and RTS and saving and
+; shorter than asked but can be longer since an INT will trow away the count. 
+; The call adds 43 cycles (23 us) once, the JSR and RTS and saving and
 ; restoring the registers included: N ms take 1844 * N + 43 cycles (0 ms takes 45).
-; An interrupt during the delay makes it longer, the 10 ms TOCKS tick takes about 54 cycles.
-; The routine must stay inside one page: a taken branch that crosses a page costs one more cycle,
-; and the inner loop would pay it 60 times per ms. The build checks it (see the end of the routine).
 ; @todo add it as a BIOS routine (jump table slot)
+; Note for future self, the routine must stay inside one page!! (no bramch across pages)
 delay_ms:
   php                   ; 3 cycles | keep the flags
   pha                   ; 3 cycles | keep A, it is the ms count and also the counter below
