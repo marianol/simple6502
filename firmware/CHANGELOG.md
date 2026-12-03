@@ -5,6 +5,21 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0]
+### Added
+- `serial_getline`, public as `BIOS_SERIAL_GETLINE` (jump table slot 17, $8033): reads a line from serial
+  into `IN_BUF` (null-terminated, CR ends the line, Y = length 0..127), for command interpreters.
+  BS and DEL erase the character on screen (BS, SPACE, BS), ESC cancels the line and starts over,
+  other control characters are ignored, and a Bell is sent when the buffer is full.
+- Option flags in A: `GETLINE_NOECHO` ($80, no echo, for passwords) and `GETLINE_UPPER` ($40, a-z stored
+  and echoed as A-Z). A = 0 gives the defaults. The flags are kept in the new zero page byte
+  `GETLINE_FLAGS` ($EB).
+- `IN_BUF` (WozMon input buffer, $0200), `BUF_LEN` and `BEL` in `defines_simple6502.s`.
+### Changed
+- The WozMon input buffer `IN` is now `IN_BUF`, declared in `defines_simple6502.s`.
+### Notes
+- A terminal must send CR or CR+LF on Enter. A terminal that sends only LF is not supported.
+- Tested in a 6502 simulator (py65) with a simulated ACIA. Not run on the board.
 ## [0.11.1]
 
 ### Changed

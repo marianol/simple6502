@@ -47,6 +47,7 @@ equate there too or the build fails.
 | $802A | `BIOS_VIA_SET_DDR` | Set DDR (X = VIA index, Y = port 0/1, A = pattern)   |
 | $802D | `BIOS_VIA_READ`    | Read port (X = VIA index, Y = port 0/1) -> A         |
 | $8030 | `BIOS_VIA_WRITE`   | Write port (X = VIA index, Y = port 0/1, A = data)   |
+| $8033 | `BIOS_SERIAL_GETLINE` | Read a line into `IN_BUF`, null-terminated (A = `GETLINE_*` flags, 0 = defaults), returns Y = length (0..127) |
 
 ```asm
 .include "bios_jumptable.inc"
@@ -174,6 +175,6 @@ programmer. It defaults to `out/BIOS.bin` and checks the image is exactly
 
 ## Status
 
-**Version 0.11.1** — tested in the simple6502 emulator. Not tested on board rev 1.6 yet.
+**Version 0.12.0** — tested in the simple6502 emulator. Not tested on board rev 1.6 yet.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.
