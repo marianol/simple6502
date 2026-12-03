@@ -28,6 +28,7 @@
 ; 15    $802D    J_VIA_READ    - read port (X = VIA index, Y = port 0/1) -> A
 ; 16    $8030    J_VIA_WRITE   - write port (X = VIA index, Y = port 0/1, A = data)
 ; 17    $8033    J_SERIAL_GETLINE - read a line into IN_BUF (A = GETLINE_* flags, Y = length)
+; 18    $8036    J_SERIAL_NIBBLE - transmit the low nibble of A as one ASCII hex digit
 ;
 ; The equates for these addresses live in bios_jumptable.inc for programs to
 ; include. The .asserts at the end of this file stop the build if the two get
@@ -53,6 +54,7 @@ J_VIA_SET_DDR: jmp via_set_ddr      ; slot 14 $802A
 J_VIA_READ:    jmp via_read         ; slot 15 $802D
 J_VIA_WRITE:   jmp via_write        ; slot 16 $8030
 J_SERIAL_GETLINE: jmp serial_getline ; slot 17 $8033
+J_SERIAL_NIBBLE: jmp serial_out_nibble ; slot 18 $8036
 
 ; Keep MONITOR as an alias for existing code that referenced it.
 MONITOR = J_MONITOR
@@ -77,4 +79,5 @@ MONITOR = J_MONITOR
 .assert J_VIA_READ    = BIOS_VIA_READ,    lderror, "jump table slot 15 does not match bios_jumptable.inc"
 .assert J_VIA_WRITE   = BIOS_VIA_WRITE,   lderror, "jump table slot 16 does not match bios_jumptable.inc"
 .assert J_SERIAL_GETLINE = BIOS_SERIAL_GETLINE, lderror, "jump table slot 17 does not match bios_jumptable.inc"
+.assert J_SERIAL_NIBBLE = BIOS_SERIAL_NIBBLE, lderror, "jump table slot 18 does not match bios_jumptable.inc"
 .assert MACHINE_CONFIG = BIOS_MACHINE_CONFIG, lderror, "MACHINE_CONFIG in zeropage.s does not match BIOS_MACHINE_CONFIG in bios_jumptable.inc"

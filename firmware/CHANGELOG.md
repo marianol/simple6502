@@ -5,6 +5,17 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.1]
+### Added
+- `serial_out_nibble`, public as `BIOS_SERIAL_NIBBLE` (jump table slot 18, $8036): transmits the low nibble
+  of A as one ASCII hex digit (0-9, A-F). The high nibble is ignored. A holds the digit on return, X and Y
+  are preserved.
+### Changed
+- `serial_out_hex` sends its high nibble through `serial_out_nibble` and falls into it for the low nibble,
+  replacing the duplicated conversion code.
+### Tested
+- In a 6502 simulator (py65): `serial_out_nibble` for $00, $09, $0A, $0F, $F3 and $AB, and `serial_out_hex`
+  for $00, $3F, $A5 and $FF. Not run on the board.
 ## [0.12.0]
 ### Added
 - `serial_getline`, public as `BIOS_SERIAL_GETLINE` (jump table slot 17, $8033): reads a line from serial

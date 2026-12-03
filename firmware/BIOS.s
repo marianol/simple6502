@@ -6,7 +6,7 @@
 .setcpu "65C02"                 ; That's what we got
 .debuginfo +
 
-.define VERSION "0.12.0"        ; Define the version number
+.define VERSION "0.12.1"        ; Define the version number
 
 .include "defines_simple6502.s" ; Include HW Constants and Labels
 .include "zeropage.s"           ; Zero page map 
@@ -540,29 +540,26 @@ serial_getline:
 
 ; serial_out_hex:
 ; Transmit the value of the A Register as ASCII HEX byte
-; Need to check this routine, can be optimized
+; Sends the high nibble through serial_out_nibble, then falls into it for the low nibble.
 serial_out_hex:
   pha             ; keep the register for further manipulation
   lsr             ; process the high nibble (MSD) shifting it to the low nibble
   lsr
   lsr
   lsr
+  jsr serial_out_nibble ; send the MSD
+  pla             ; get the original value back, and send the low nibble (LSD) the same way
+; serial_out_nibble:
+; Transmit the low nibble of A as one ASCII hex digit (0-9, A-F). The high nibble is ignored.
+; Returns with the digit in A, X and Y are preserved. This is the PRHEX of WozMon.
+serial_out_nibble:
   and #$0F        ; Mask LSD for hex print.
   ora #$30        ; this is like adding $30 > ASCII numbers start at $30 the OR %00110000 sets the high bits shifting the hex value to the right place.
   cmp #$3A        ; is less than '9' $39
   bcc @done       ; A is < 9 ($3A) so we already have the ASCII of the number
   adc #$06        ; A is > 9 ($3A) so add 6 + carry (carry is set by CMP) to offset for letters (A $41 - F $46)
 @done:
-  jsr serial_out  ; send the MSD since its ready
-  pla             ; get the original value back
-  and #$0F        ; process the low nibble (LSD)
-  ora #$30 
-  cmp #$3A 
-  bcc @done2
-  adc #$06
-@done2:
-  jsr serial_out
-  rts
+  jmp serial_out  ; send it, and return to the caller from there
 
 ; out_crlf
 ; Transmit a CR+LF > $0D,$0A 

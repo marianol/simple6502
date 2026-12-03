@@ -2,8 +2,8 @@ Modules list:
 -------------
 BIOS.o:
     ZEROPAGE          Offs=000000  Size=000022  Align=00001  Fill=0000
-    HEADER            Offs=000000  Size=000036  Align=00001  Fill=0000
-    BIOS              Offs=000000  Size=000463  Align=00001  Fill=0000
+    HEADER            Offs=000000  Size=000039  Align=00001  Fill=0000
+    BIOS              Offs=000000  Size=000458  Align=00001  Fill=0000
     WOZMON            Offs=000000  Size=0000EE  Align=00001  Fill=0000
     RESETVECTORS      Offs=000000  Size=000006  Align=00001  Fill=0000
 BASIC.o:
@@ -25,8 +25,8 @@ Name                   Start     End    Size  Align
 ----------------------------------------------------
 DUMMY                 000000  000046  000047  00001
 ZEROPAGE              000000  0000BA  0000BB  00001
-HEADER                008000  008035  000036  00001
-BIOS                  008036  008498  000463  00001
+HEADER                008000  008038  000039  00001
+BIOS                  008039  008490  000458  00001
 BASHEADER             00DC00  00DC05  000006  00001
 VECTORS               00DC06  00DC8D  000088  00001
 KEYWORDS              00DC8E  00DD78  0000EB  00001
