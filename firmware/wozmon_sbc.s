@@ -26,7 +26,7 @@
 ; the BIOS Intel HEX routines can share them as zero page.
 
 
-; The input buffer (IN_BUF) is declared in defines_simple6502.s
+; The input buffer (IN_BUF) is declared in defines_simple6502.s, WOZ_LINE in zeropage.s
 
 .segment "WOZMON"  
 WOZMON:
@@ -37,34 +37,28 @@ WOZMON:
                 ; will need to uncomment the next line or 2 lines if you fancy a CR + LF
                 ; JSR     serial_init    ; Initialize ACIA
                 ; JSR     out_crlf       ; send CR+LF
-WARMWOZ:        LDA     #$1B           ; Begin with escape. 
-NOTCR:
-                CMP     #$08           ; Backspace key? * Changed to the actual BS key
-                BEQ     BACKSPACE      ; Yes.
-                CMP     #$1B           ; ESC?
-                BEQ     ESCAPE         ; Yes.
-                INY                    ; Advance text index.
-                BPL     NEXTCHAR       ; Auto ESC if line longer than 127.
-ESCAPE:
-                LDA     #$5C           ; "\".
-                JSR     ECHO           ; Output it.
-GETLINE:
-                JSR     out_crlf       ; * Send CR+LF
-                LDY     #$01           ; Initialize text index.
-BACKSPACE:      DEY                    ; Back up text index.
-                BMI     GETLINE        ; Beyond start of line, reinitialize.
-NEXTCHAR:
-                LDA     ACIA_STATUS    ; Check ACIA status. 
-                AND     #ACIA_RDRF     ; Key ready?
-                BEQ     NEXTCHAR       ; Loop until ready.
-                LDA     ACIA_DATA      ; Load character. B7 will be '0'.
-                CMP     #$60           ;* Lower case?
-                BMI     GO_ON          ;* Nope, go on
-                AND     #$5F           ;* convert to Upper case ASCII
-GO_ON:          STA     IN_BUF,Y           ; Add to text buffer.
-                JSR     ECHO           ; Display character.
-                CMP     #$0D           ; CR?
-                BNE     NOTCR          ; No.
+WARMWOZ:                               ; Read and run lines until a command leaves WozMon
+WOZLINE:
+                LDA     #GETLINE_UPPER|GETLINE_PROMPT ; * The BIOS prints the prompt and reads the line:
+                LDX     #$5C           ; * "\" prompt, echo, BS/DEL, ESC and a-z to A-Z
+                JSR     serial_getline ; * into IN_BUF, null-terminated, Y = length
+                LDA     #<IN_BUF       ; * Run the line in IN_BUF
+                LDX     #>IN_BUF
+                JSR     WOZ_RUNLINE
+                BCS     WOZLINE        ; * Line done: next prompt
+                LDA     #$3F           ; * Bad input: ignore the line, show a "?"
+                JSR     ECHO
+                BRA     WOZLINE        ; * and the next prompt
+; WOZ_RUNLINE: run the WozMon command line at the address in A (low) and X (high).
+; Also public as BIOS_WOZ_RUNLINE.
+; The line must be null-terminated, in UPPER CASE, and shorter than 255 characters.
+; Returns C=1 when the line was run (an R, L or S command that ended also counts), and
+; C=0 when the line has something that is not a command or a hex number: the rest of
+; the line is ignored. A, X, Y are not preserved. It uses the WozMon zero page
+; variables (XAML..MODE and WOZ_LINE). The X and K commands do not return.
+WOZ_RUNLINE:
+                STA     WOZ_LINE       ; Keep the address of the line
+                STX     WOZ_LINE+1
                 LDY     #$FF           ; Reset text index.
                 LDA     #$00           ; For XAM mode.
                 TAX                    ; 0->X.
@@ -76,9 +70,11 @@ SETSTOR:
 BLSKIP:
                 INY                    ; Advance text index.
 NEXTITEM:
-                LDA     IN_BUF,Y           ; Get character.
-                CMP     #$0D           ; CR?
-                BEQ     GETLINE        ; Yes, done this line.
+                LDA     (WOZ_LINE),Y   ; Get character.
+                BNE     NOTEOL         ; Not the null that ends the line.
+                SEC                    ; * Done this line.
+                RTS
+NOTEOL:
                 CMP     #$2E           ; "."?
                 BCC     BLSKIP         ; Skip delimiter.
                 BEQ     SETBLOCK       ; Set BLOCK XAM mode.
@@ -90,7 +86,7 @@ NEXTITEM:
                 STX     H              ;    and H.
                 STY     YSAV           ; Save Y for comparison
 NEXTHEX:
-                LDA     IN_BUF,Y           ; Get character for hex test.
+                LDA     (WOZ_LINE),Y   ; Get character for hex test.
                 EOR     #$30           ; Map digits to $0-9.
                 CMP     #$0A           ; Digit?
                 BCC     DIG            ; Yes.
@@ -113,7 +109,10 @@ HEXSHIFT:
                 BNE     NEXTHEX        ; Always taken. Check next character for hex.
 NOTHEX:
                 CPY     YSAV           ; Check if L, H empty (no hex digits).
-                BEQ     ESCAPE         ; Yes, generate ESC sequence.
+                BNE     HEXOK          ; No, there is a number.
+                CLC                    ; * Yes, ignore the line (the caller gives a new prompt).
+                RTS
+HEXOK:
                 BIT     MODE           ; Test MODE byte.
                 BVC     NOTSTOR        ; B6=0 is STOR, 1 is XAM and BLOCK XAM.
                 LDA     L              ; LSD's of hex data.

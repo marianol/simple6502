@@ -6,7 +6,7 @@
 .setcpu "65C02"                 ; That's what we got
 .debuginfo +
 
-.define VERSION "0.12.1"        ; Define the version number
+.define VERSION "0.13.0"        ; Define the version number
 
 .include "defines_simple6502.s" ; Include HW Constants and Labels
 .include "zeropage.s"           ; Zero page map 
@@ -457,10 +457,12 @@ serial_out_str:
 ;                             (e.g. passwords). The newlines and the '*' that
 ;                             Escape prints are still sent.
 ;              GETLINE_UPPER  ($40) store and echo a-z as A-Z
+;              GETLINE_PROMPT ($20) X = the prompt character: it is printed at the start
+;                             of every line, also after Escape restarts the line.
 ;          The user types on the serial terminal.
 ; Outputs: IN_BUF contains null-terminated string (CR/LF stripped)
 ;          Y = length of string (0..127)
-; Clobbers: A, Y. Uses GETLINE_FLAGS in zero page.
+; Clobbers: A, Y. X is preserved. Uses GETLINE_FLAGS in zero page.
 ;
 ; Keys: CR ends the line, BS or DEL delete the last character, ESC cancels the
 ; line and starts over, other control characters are ignored. When the buffer
@@ -470,9 +472,15 @@ serial_out_str:
 ; not supported (the LF is ignored and the line never ends). Set the terminal
 ; to send CR or CR+LF when Enter is pressed.
 serial_getline:
-        sta GETLINE_FLAGS       ; Keep the option flags (bit 7 = no echo, bit 6 = uppercase)
+        sta GETLINE_FLAGS       ; Keep the option flags (bit 7 = no echo, bit 6 = uppercase, bit 5 = prompt)
   @restart:
         jsr out_crlf            ; Start on a fresh line
+        lda GETLINE_FLAGS
+        and #GETLINE_PROMPT     ; Prompt requested?
+        beq @no_prompt
+        txa                     ; X = the prompt character
+        jsr serial_out
+  @no_prompt:
         ldy #$00                ; Buffer index = 0
   @poll:
         jsr serial_in_raw       ; Wait for an incoming byte (no echo)
@@ -599,15 +607,15 @@ cmd_dispatch:
   rts               ; not a command, back to WozMon hex parse (A,X intact)
 @run:
   jsr @run_sub      ; JSR so an RTS from the user program returns here
-  jmp WARMWOZ       ; then warm-start the monitor
+  jmp WOZ_EXIT      ; then leave the command
 @run_sub:
   jmp (XAML)        ; run at the last XAM address
 @load:
   jsr load_ihex
-  jmp WARMWOZ
+  jmp WOZ_EXIT
 @save:
   jsr save_ihex
-  jmp WARMWOZ
+  jmp WOZ_EXIT
 @basic:
   ; BASIC resets the stack itself, so the return address of the JSR to cmd_dispatch can stay.
   lda BASIC_STARTED ; has BASIC been started since reset?
@@ -615,6 +623,15 @@ cmd_dispatch:
   jmp J_BASIC_WARM  ; yes, back to the READY prompt, program and variables kept
 @basic_cold:
   jmp J_BASIC_COLD  ; first time, start BASIC
+; WOZ_EXIT:
+; Ends an R, L or S command. cmd_dispatch was called from WOZ_RUNLINE, so drop its return
+; address and return to the caller of WOZ_RUNLINE with C=1 (the line was run). The monitor
+; reads the next line, and a program that called BIOS_WOZ_RUNLINE gets control back.
+WOZ_EXIT:
+  pla
+  pla
+  sec
+  rts
 
 ; ### Intel HEX Load/Save ###
 

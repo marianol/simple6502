@@ -42,7 +42,9 @@ BIOS_SERIAL_GETLINE = BIOS_JUMPTABLE + 17*3 ; $8033 read a line into IN_BUF (nul
 ; terminal to send CR or CR+LF: a terminal that sends only LF is not supported.
 GETLINE_NOECHO      = %10000000         ; bit 7: do not echo the typed characters (passwords)
 GETLINE_UPPER       = %01000000         ; bit 6: convert a-z to A-Z
+GETLINE_PROMPT      = %00100000         ; bit 5: print the character in X as a prompt at the start of every line
 BIOS_SERIAL_NIBBLE  = BIOS_JUMPTABLE + 18*3 ; $8036 transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved)
+BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE, < 255 chars. C=1 line run, C=0 bad input. A, X, Y not preserved. X and K commands do not return
 
 
 

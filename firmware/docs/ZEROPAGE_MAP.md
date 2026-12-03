@@ -35,7 +35,8 @@ None. BASIC's block is $4A-$DD (`BASIC_ZP_START` and `BASIC_ZP_END` in `zeropage
 | $28-$29 | 2 |  | L/H | BIOS | WozMon |
 | $2A | 1 |  | YSAV | BIOS | WozMon |
 | $2B | 1 |  | MODE | BIOS | WozMon |
-| $2C-$2F | 4 |  |  | free |  |
+| $2C-$2D | 2 |  | WOZ_LINE | BIOS | WozMon, address of the line `WOZ_RUNLINE` runs |
+| $2E-$2F | 2 |  |  | free |  |
 | $30-$31 | 2 |  | IHEX_ADDR | BIOS | Intel HEX |
 | $32 | 1 |  | IHEX_LEN | BIOS | Intel HEX |
 | $33 | 1 |  | IHEX_TYPE | BIOS | Intel HEX |
@@ -140,7 +141,7 @@ These have no descriptive name in the MS BASIC source. Descriptions come from re
 ## Totals
 
 * BASIC uses 150 bytes ($4A-$DD in one block, plus MEMSIZ at $E3-$E4, shared with the BIOS RAM_SIZE).
-* BIOS uses 34 bytes.
-* 74 bytes are free in both.
+* BIOS uses 36 bytes.
+* 72 bytes are free in both.
 * `BASIC_ZP_START` = $4A (in `zeropage.s`). The variables in `zeropage_basic.s` follow each other from there.
 * `STACK_TOP` ($FA) is a stack page offset, not a zero page address.

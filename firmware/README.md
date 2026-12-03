@@ -49,6 +49,7 @@ equate there too or the build fails.
 | $8030 | `BIOS_VIA_WRITE`   | Write port (X = VIA index, Y = port 0/1, A = data)   |
 | $8033 | `BIOS_SERIAL_GETLINE` | Read a line into `IN_BUF`, null-terminated (A = `GETLINE_*` flags, 0 = defaults), returns Y = length (0..127) |
 | $8036 | `BIOS_SERIAL_NIBBLE` | Transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved) |
+| $8039 | `BIOS_WOZ_RUNLINE` | Run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE. C=1 line run, C=0 bad input. A, X, Y not preserved |
 
 ```asm
 .include "bios_jumptable.inc"
@@ -176,6 +177,6 @@ programmer. It defaults to `out/BIOS.bin` and checks the image is exactly
 
 ## Status
 
-**Version 0.12.1** — tested in the simple6502 emulator. Not tested on board rev 1.6 yet.
+**Version 0.13.0** — tested in the simple6502 emulator. Not tested on board rev 1.6 yet.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.

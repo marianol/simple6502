@@ -60,6 +60,8 @@ YSAV:                   ; Used to see if hex value is given
   .res 1
 MODE:                   ; $00=XAM, $7F=STOR, $AE=BLOCK XAM
   .res 1
+WOZ_LINE:               ; Address of the line WOZ_RUNLINE is running (BIOS_WOZ_RUNLINE)
+  .res 2
 .assert * <= $30, error, "zero page: WozMon block runs into the Intel HEX variables"
 
 ; ----------------------------------------------------------------------------

@@ -1,14 +1,14 @@
 Modules list:
 -------------
 BIOS.o:
-    ZEROPAGE          Offs=000000  Size=000022  Align=00001  Fill=0000
-    HEADER            Offs=000000  Size=000039  Align=00001  Fill=0000
-    BIOS              Offs=000000  Size=000458  Align=00001  Fill=0000
-    WOZMON            Offs=000000  Size=0000EE  Align=00001  Fill=0000
+    ZEROPAGE          Offs=000000  Size=000024  Align=00001  Fill=0000
+    HEADER            Offs=000000  Size=00003C  Align=00001  Fill=0000
+    BIOS              Offs=000000  Size=000466  Align=00001  Fill=0000
+    WOZMON            Offs=000000  Size=0000D5  Align=00001  Fill=0000
     RESETVECTORS      Offs=000000  Size=000006  Align=00001  Fill=0000
 BASIC.o:
     CODE              Offs=000000  Size=001CDC  Align=00001  Fill=0000
-    ZEROPAGE          Offs=000022  Size=000099  Align=00001  Fill=0000
+    ZEROPAGE          Offs=000024  Size=00009B  Align=00001  Fill=0000
     BASHEADER         Offs=000000  Size=000006  Align=00001  Fill=0000
     VECTORS           Offs=000000  Size=000088  Align=00001  Fill=0000
     KEYWORDS          Offs=000000  Size=0000EB  Align=00001  Fill=0000
@@ -24,9 +24,9 @@ Segment list:
 Name                   Start     End    Size  Align
 ----------------------------------------------------
 DUMMY                 000000  000046  000047  00001
-ZEROPAGE              000000  0000BA  0000BB  00001
-HEADER                008000  008038  000039  00001
-BIOS                  008039  008490  000458  00001
+ZEROPAGE              000000  0000BE  0000BF  00001
+HEADER                008000  00803B  00003C  00001
+BIOS                  00803C  0084A1  000466  00001
 BASHEADER             00DC00  00DC05  000006  00001
 VECTORS               00DC06  00DC8D  000088  00001
 KEYWORDS              00DC8E  00DD78  0000EB  00001
@@ -35,7 +35,7 @@ CODE                  00DE69  00FB44  001CDC  00001
 CHRGET                00FB45  00FB61  00001D  00001
 INIT                  00FB62  00FC58  0000F7  00001
 EXTRA                 00FC59  00FC8A  000032  00001
-WOZMON                00FF00  00FFED  0000EE  00001
+WOZMON                00FF00  00FFD4  0000D5  00001
 RESETVECTORS          00FFFA  00FFFF  000006  00001
 
 

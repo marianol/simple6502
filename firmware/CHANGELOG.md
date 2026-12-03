@@ -5,6 +5,31 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0]
+### Added
+- `BIOS_WOZ_RUNLINE` (jump table slot 19, $8039): runs the WozMon command line at the address in A (low) and
+  X (high). The line must be null-terminated, in upper case and shorter than 255 characters. C=1 when the
+  line was run (an R, L or S command that ended counts too), C=0 for bad input (the rest of the line is
+  ignored). A, X and Y are not preserved. The X and K commands do not return. It uses the new zero page
+  pointer `WOZ_LINE` ($2C-$2D).
+- `GETLINE_PROMPT` ($20) flag for `serial_getline`: X is a prompt character that is printed at the start of
+  every line, also after ESC restarts it. X is preserved.
+- `WOZ_EXIT` in `BIOS.s`: the end of the R, L and S monitor commands. It drops the return address of
+  `cmd_dispatch` and returns from `WOZ_RUNLINE`.
+### Changed
+- WozMon reads its lines with `serial_getline` (upper case, with the prompt) and runs them with `WOZ_RUNLINE`.
+  The line input code of WozMon is gone and the `WOZMON` segment is 25 bytes smaller ($D5, it was $EE).
+- Every WozMon line starts with a `\` prompt, on the same line as the typed text. A line with something that
+  is not a command or a hex number prints `?` and then the next prompt.
+- ESC cancels the line with `*` and a new prompt (the BIOS routine), BS and DEL erase on screen, and a line
+  longer than 127 characters rings the bell and drops the extra characters.
+- After the R, L and S commands the monitor goes straight to the next prompt, with no extra `\` line.
+### Notes
+- Tested in a 6502 simulator (py65) with a simulated ACIA: examine, store, block examine, bad input, ESC,
+  backspace, lower case input and the R command in the monitor, and `BIOS_WOZ_RUNLINE` called through the
+  jump table with the line at different addresses. The L, S, X and K commands were not tested. Not run on
+  the board.
+- An empty line leaves a blank line before the next prompt, because `serial_getline` starts a line with CR+LF.
 ## [0.12.1]
 ### Added
 - `serial_out_nibble`, public as `BIOS_SERIAL_NIBBLE` (jump table slot 18, $8036): transmits the low nibble
