@@ -2439,13 +2439,35 @@ SPINC3: .byte $0A, $05, $05, $05, $05, $0C, $05, $05
 
 ; commands
 
+; ****************************************
+; HELP: list the shell commands. A platform adds lines for its own commands with
+; PLATFORM_HAS_HELP = 1 and PLATFORM_HELP (a .define of bytes, each line ending with CR) in platform.inc
+HELP:
+        LDX #$FF
+@NEXT:  INX
+        LDA HLPTXT,X
+        BEQ @END                ; the end of the text
+        CMP #CR
+        BNE @CHR
+        JSR CRLF                ; keeps X
+        BRA @NEXT
+@CHR:   JSR OUTCH
+        BRA @NEXT
+@END:   RTS
+HLPTXT: .byte CR,"N NEW",CR,"I INSERT",CR,"L LIST",CR,"X DELETE",CR,"E EDIT",CR
+        .byte "M RANGE",CR,"A ASSEMBLE",CR,"V VALUE",CR,"R ADDR RUN",CR,"D ADDR DISASM",CR
+        .byte "! MON LINE",CR,"$ MONITOR",CR,"P PANIC",CR
+.ifdef PLATFORM_HAS_HELP
+        .byte PLATFORM_HELP
+.endif
+        .byte "H HELP",$00
 ; A platform can add up to two shell commands: platform.inc defines PLATFORM_CMDS (1 or 2), PLATFORM_CMD1 and
 ; PLATFORM_CMD2 (the command letters), and rom.asm has the routines PCMD1 and PCMD2 (they end with RTS).
 .ifndef PLATFORM_CMDS
 PLATFORM_CMDS = 0
 .endif
-NUMCMD        = $0D+PLATFORM_CMDS
-CMDS:   .byte "NLXEMRDI!$AVP"
+NUMCMD        = $0E+PLATFORM_CMDS
+CMDS:   .byte "NLXEMRDI!$AVPH"
 .if PLATFORM_CMDS >= 1
         .byte PLATFORM_CMD1
 .endif
@@ -2480,6 +2502,7 @@ CMDH:   .byte >N1
         .byte >A1
         .byte >V1
         .byte >P1
+        .byte >(HELP-1)
 .if PLATFORM_CMDS >= 1
         .byte >(PCMD1-1)
 .endif
@@ -2500,6 +2523,7 @@ CMDL:   .byte <N1
         .byte <A1
         .byte <V1
         .byte <P1
+        .byte <(HELP-1)
 .if PLATFORM_CMDS >= 1
         .byte <(PCMD1-1)
 .endif

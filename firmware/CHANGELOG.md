@@ -14,6 +14,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   is a cold start (banner, empty source, it writes only the $00 at $2000). Every other `K` is a warm start that writes
   nothing to memory: you can leave to WozMon or BASIC and come back to the same source and assembled code, and use
   Krusader as a disassembler on anything in memory. The source is at $2000, `M` shows its range. See `krusader/README.md`.
+- Krusader shell command `H` lists the commands (help). The Krusader ROM region is now full, 5 bytes are free.
 - Krusader shell commands `S` (save the source as Intel HEX) and `O` (open: load it back), so the source can be saved and loaded without
   the monitor and its addresses. The generic `krusader.asm` can take commands from the platform (`PLATFORM_CMDS`).
 - `BIOS_IHEX_LOAD` ($803F, slot 21) and `BIOS_IHEX_SAVE` ($8042, slot 22): the monitor `L` and `S` commands as jump table routines.

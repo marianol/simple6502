@@ -30,7 +30,7 @@ Krusader 1.3 (`krusader13.pdf`) is in that repository.
 
 The files are the ones in the Krusader repository, except for these changes to the simple6502 platform files:
 
-- `krusader.asm`: the shell can have commands from the platform (`PLATFORM_CMDS`, `PLATFORM_CMD1`, `PLATFORM_CMD2` in `platform.inc`, the routines `PCMD1` and `PCMD2` in `rom.asm`). Without them the file builds as before.
+- `krusader.asm`: the `H` command (help, a list of the commands). The shell can have commands from the platform (`PLATFORM_CMDS`, `PLATFORM_CMD1`, `PLATFORM_CMD2` in `platform.inc`, the routines `PCMD1` and `PCMD2` in `rom.asm`, and their lines of help in `PLATFORM_HELP`). Without them the file builds as before.
 - `platform.inc`: no private copy of `IN_BUF`. The BIOS has it as `BIOS_IN_BUF`. It defines the platform commands `S` (save) and `O` (open).
 - `rom.asm`: `GETLINE` uses `BIOS_IN_BUF`, and `KENTRY` clears `BIOS_BASIC_STARTED` (see Zero page) and does a warm start when it can. The routines `PCMD1` (save) and `PCMD2` (open) are new.
 - `platform.inc` and `zeropage.inc`: comments.
@@ -40,7 +40,7 @@ The files are the ones in the Krusader repository, except for these changes to t
 
 | Area | Address | Notes |
 |---|---|---|
-| Krusader | $CC00-$DBFF | 4 KB just below BASIC ($DC00). Entry point $CC00. About 250 bytes are free. |
+| Krusader | $CC00-$DBFF | 4 KB just below BASIC ($DC00). Entry point $CC00. Full: 5 bytes are free. |
 | Assembled code | $0300 | Where the BIOS user programs go. |
 | Source | $2000 up | |
 | Local symbols | $7B00-$7BFF | |
@@ -54,7 +54,7 @@ BASIC takes the ROM up to the monitor, so Krusader is placed below it rather tha
 ## Using it
 
 From WozMon type `K` (or `CC00 R`, or call `BIOS_KRUSADER`, $803C).
-The commands in its shell (the `?` prompt) include `N` new, `L` list, `A` assemble, `R` run and `D` disassemble, and these two for this board: `S` save the source and `O` open (load) it, as Intel HEX over the serial port. The rest are in
+The commands in its shell (the `?` prompt) include `N` new, `L` list, `A` assemble, `R` run and `D` disassemble. `H` lists all the commands. These two are for this board: `S` save the source and `O` open (load) it, as Intel HEX over the serial port. The rest are in
 the Krusader manual. Addresses use `$`: `R $300`. `$` goes back to WozMon. The shell `!` and the mini-monitor
 `!` read a WozMon line (examine, store, run), run it and come back. An empty line cancels.
 

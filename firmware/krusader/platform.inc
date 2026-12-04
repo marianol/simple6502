@@ -58,6 +58,8 @@ SEND_LF       = 1               ; A terminal needs CR+LF
 PLATFORM_CMDS = 2
 PLATFORM_CMD1 = 'S'
 PLATFORM_CMD2 = 'O'
+PLATFORM_HAS_HELP = 1
+.define PLATFORM_HELP "S SAVE", CR, "O OPEN", CR   ; lines for the H command
 ; ---------------------------------------------------------------------------
 ; Monitor. $ goes to WozMon. GETLINE (rom.asm) reads a line with BIOS_SERIAL_GETLINE and
 ; runs it with BIOS_WOZ_RUNLINE, for the ! command.
