@@ -5,6 +5,14 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- `test/serial_tests.py` and `test/board.py`: 61 tests that run the complete ROM in py65 with a simulated ACIA console, for what sim65 cannot do
+  (it has no input). They cover `serial_getline` (all the flags and keys), `serial_out_nibble` and `serial_out_hex`, the Intel HEX routines
+  (save ranges, load, noise between records, bad checksum, round trip), `BIOS_WOZ_RUNLINE` and the monitor commands, the BRK vector (default and
+  custom handler), the timer interrupt and `TOCKS`, Krusader (cold and warm start, assemble and run, `S` and `O`, `H`, the mini-monitor, the `X`
+  command after `K`) and BASIC `SAVE` and `LOAD`. `test/run_tests.sh` builds the full ROM and runs them when py65 is installed, and skips them if not.
+  Run against the 0.13.0 ROM, 23 of them fail, as they should.
 ## [0.15.0]
 ### Added
 - BASIC `LOAD` and `SAVE` work over the serial port as Intel HEX, using `BIOS_IHEX_LOAD` and `BIOS_IHEX_SAVE` (`basic/loadsave.s`).
