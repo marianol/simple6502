@@ -10,8 +10,11 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Krusader, the editor, symbolic assembler, disassembler and debugger by Ken Wessen, is built into the ROM at
   $CC00-$DBFF (`krusader/`, the portable version from <https://github.com/marianol/krusader>). The monitor command
   `K` starts it, and so does `BIOS_KRUSADER` (jump table slot 20, $803C). `$` in Krusader goes back to WozMon, and its
-  `!` command runs a WozMon line (through `BIOS_SERIAL_GETLINE` and `BIOS_WOZ_RUNLINE`). It starts with an empty
-  program each time. See `krusader/README.md`.
+  `!` command runs a WozMon line (through `BIOS_SERIAL_GETLINE` and `BIOS_WOZ_RUNLINE`). The first `K` after a reset
+  is a cold start (banner, empty source, it writes only the $00 at $2000). Every other `K` is a warm start that writes
+  nothing to memory: you can leave to WozMon or BASIC and come back to the same source and assembled code, and use
+  Krusader as a disassembler on anything in memory. The source is at $2000, so the monitor `S` and `L` commands (run
+  from Krusader with `!`) save and load it as Intel HEX, `M` shows its range. See `krusader/README.md`.
 - BRK vector: `BIOS_BRK_VECTOR` ($EC-$ED, zero page, `BRK_VECTOR` in `zeropage.s`). The IRQ handler checks the B flag of
   the pushed status and, for a `BRK`, gives A, X and Y back and jumps through the vector, so the handler gets the
   registers and the stack as they were at the `BRK`. The reset points it at `brk_default`, an `RTI`, so a `BRK`
@@ -27,7 +30,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Krusader overwrites the BASIC variables, so its entry clears `BASIC_STARTED`: the `X` command cold starts BASIC after it.
 ### Tested
 - In a 6502 simulator (py65) with a simulated ACIA, with the complete ROM: `K` from WozMon, entering, listing, assembling and
-  running a program that prints through `BIOS_SERIAL_OUT`, `D`, a `BRK` into the mini-monitor and `R` back to the shell,
+  running a program that prints through `BIOS_SERIAL_OUT`, `D`, leaving to WozMon and BASIC and coming back with the source
+  intact, saving and loading the source as Intel HEX, a `BRK` into the mini-monitor and `R` back to the shell,
   the mini-monitor and shell `!` commands, `$` to WozMon, `K` again, `X` to BASIC after Krusader (cold start), and a `BRK`
   in a program without Krusader (returns). The BIOS tests (`test/run_tests.sh`) pass, and BASIC alone still builds and
   matches its reference image. Not run on the board.

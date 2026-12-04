@@ -252,9 +252,13 @@ handler. A handler may do `RTI` to continue after the `BRK`. Krusader sets the v
 
 Krusader is an editor, symbolic assembler, disassembler and debugger (by Ken Wessen) in the ROM at $CC00-$DBFF. From WozMon type
 `K`, or call `BIOS_KRUSADER` ($803C). It uses the BIOS serial routines for the console, and the BIOS reads the lines for its `!` command
-with `BIOS_SERIAL_GETLINE` and `BIOS_WOZ_RUNLINE`. It starts with an empty program each time, `$` goes back to WozMon. Krusader
-overwrites the BASIC variables and the RAM where BASIC keeps its program, so after it the `X` command cold starts BASIC. Its source,
-memory map, zero page use and how it is built are in [krusader/README.md](../krusader/README.md).
+with `BIOS_SERIAL_GETLINE` and `BIOS_WOZ_RUNLINE`. `$` goes back to WozMon.
+
+The first `K` after a reset starts it cold: the banner, and an empty source (it writes one byte, the $00 at $2000). Every other `K` is a warm start
+that writes nothing to memory, so you can go to WozMon or BASIC and come back to the same source and assembled code, or use `D` to disassemble
+anything in memory. The source is at $2000: `M` in Krusader prints its range, and the monitor `S` and `L` commands (through Krusader's `!`)
+save and load it as Intel HEX. Krusader overwrites some of BASIC's variables, so after it the `X` command cold starts BASIC.
+Its memory map, zero page use and how it is built are in [krusader/README.md](../krusader/README.md).
 
 ## Zero page
 

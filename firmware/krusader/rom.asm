@@ -18,15 +18,40 @@
 
 .segment KRUSADER_SEGMENT
 ; ---------------------------------------------------------------------------
-; KENTRY: forget that BASIC was started, take over BRK, then start Krusader.
+; KENTRY: forget that BASIC was started, then start Krusader.
+;
+; The first time after a reset (BRK_VECTOR is not ours yet) it takes over BRK and does the
+; cold start, MAIN, which prints the banner and empties the source. That writes one byte of
+; memory, the $00 at the start of the source (SRC_PAGE).
+; Every other time it is a warm start: nothing is written but the Krusader variables in zero
+; page. The source and the assembled code are where they were, so you can leave to WozMon or
+; BASIC and come back, load a source with the monitor L command and use Krusader on it, or
+; just disassemble. Only the current line goes back to the start.
 ; ---------------------------------------------------------------------------
 KENTRY:
         STZ BIOS_BASIC_STARTED  ; Krusader overwrites the BASIC variables: the monitor X command must cold start BASIC
-        LDA #<KBRK
+        LDX #$FF
+        TXS                     ; the stack is ours
+        LDA BIOS_BRK_VECTOR
+        CMP #<KBRK
+        BNE @COLD
+        LDA BIOS_BRK_VECTOR+1
+        CMP #>KBRK
+        BEQ @WARM
+@COLD:  LDA #<KBRK              ; take over BRK, this also marks Krusader as started
         STA BIOS_BRK_VECTOR
         LDA #>KBRK
         STA BIOS_BRK_VECTOR+1
-        JMP MAIN                ; MAIN sets up the stack, so it does not matter how we got here
+        JMP MAIN                ; banner, empty source, then the shell
+@WARM:  LDA #CODE_PAGE          ; the memory map does not change, but the zero page can be
+        STA CODEH               ; overwritten (WozMon, BASIC), so set it again
+        LDA #SRC_PAGE
+        STA SRCSTH
+        LDA #TABLE_PAGE
+        STA TABLEH
+        STZ SRCSTL
+        JSR TOSTRT              ; the current line is the first one, the source is not touched
+        JMP SHELL
 
 ; ---------------------------------------------------------------------------
 ; KBRK: the BIOS IRQ handler jumps here for a BRK, with A, X, Y and the stack

@@ -52,10 +52,21 @@ BASIC takes the ROM up to the monitor, so Krusader is placed below it rather tha
 
 ## Using it
 
-From WozMon type `K` (or `CC00 R`, or call `BIOS_KRUSADER`, $803C). Krusader starts with an empty program each time.
+From WozMon type `K` (or `CC00 R`, or call `BIOS_KRUSADER`, $803C).
 The commands in its shell (the `?` prompt) include `N` new, `L` list, `A` assemble, `R` run and `D` disassemble. The rest are in
 the Krusader manual. Addresses use `$`: `R $300`. `$` goes back to WozMon. The shell `!` and the mini-monitor
 `!` read a WozMon line (examine, store, run), run it and come back. An empty line cancels.
+
+### Leaving and coming back, loading and saving
+
+Krusader keeps its source at $2000 (tokenized, ended by a $00) and the assembled code at $0300, in RAM.
+
+- **The first `K` after a reset** is a cold start: it prints the banner and sets the byte at $2000 to $00 (an empty source). That is the only memory it writes. It also takes over the BRK vector, which is how Krusader knows it has been started.
+- **Every other `K`** is a warm start: no banner, and it writes nothing to memory (only Krusader's own zero page variables). Use `$` to go to WozMon, or `X` to BASIC from there, and `K` to come back. The source and the assembled code are still there, and `L` lists them. Use it as a disassembler (`D $addr`) on anything in memory, in any state, and it does not touch it.
+- `N` (new) empties the source. A reset makes the next `K` a cold start again.
+- **Save the source** as Intel HEX: `M` prints the range of the source, like `2000-2012`. Run a monitor line with `!`: `2000.2012 S` (the `S` command of WozMon). Capture the text the terminal shows. **Load it** with `!` and then `L`, and paste the HEX. Then `L` lists it, `A` assembles it. Saving also works from WozMon (`2000.2012S`). Loading from WozMon works once Krusader has been started since the reset: the first `K` after a reset empties the source, so before that, load from inside Krusader.
+
+What can overwrite the source: a BASIC program larger than about 7.5 KB (BASIC's memory starts at $0400, the source is at $2000), another program that uses that RAM, and the monitor `L` command loading over it. BASIC's strings at the top of RAM can overwrite Krusader's symbol tables ($7B00 and up). Those are rebuilt every time you assemble. BASIC itself does not survive a visit to Krusader (see Zero page).
 
 The terminal must send CR for Enter. Lowercase is converted to uppercase and DEL is converted to backspace, by `GETKEY`.
 Line feeds are dropped.
@@ -83,9 +94,9 @@ overlap WozMon ($24-$2D), Intel HEX ($30-$35), the register print scratch ($40-$
 at the same time. The IOBUF at $00 is also used by the POST fault beacon, which only writes it when the POST fails. Two
 asserts check that no Krusader variable is in $E0-$ED. The full map is in `../docs/ZEROPAGE_MAP.md`.
 
-Krusader overwrites the BASIC variables, and its source and symbol tables are in the RAM where BASIC keeps its program, so
-a BASIC session does not survive. `KENTRY` clears `BASIC_STARTED`, so the monitor `X` command **cold starts** BASIC after
-Krusader instead of trying a warm start.
+Krusader overwrites BASIC's variables in $4A-$61, which include the jump vectors BASIC set up at its cold start, so a BASIC warm
+start after Krusader would crash. `KENTRY` clears `BASIC_STARTED`, so the monitor `X` command **cold starts** BASIC after
+Krusader. The Krusader source is not affected by that: the BASIC cold start does not clear RAM.
 
 The `!` command runs WozMon's parser in the middle of a Krusader session. The parser uses $24-$2D, and Krusader
 uses $29-$2D only while it assembles or searches a table, so it does no harm between commands.
@@ -107,7 +118,9 @@ The object has the BIOS jump table addresses built in, so Krusader is rebuilt wi
 ## Tested
 
 In an emulator (py65 with a simulated ACIA), with the complete ROM: `K` from WozMon, entering, listing, assembling and
-running a program that prints through `BIOS_SERIAL_OUT`, `D` (hex through the BIOS routines), a `BRK` into the mini-monitor
+running a program that prints through `BIOS_SERIAL_OUT`, leaving to WozMon and to BASIC and coming back with the source and the
+assembled code intact, `D` on code made in WozMon on the first `K` after a reset (only $2000 changed), saving the source as Intel HEX
+with `!` and `S`, wiping it with `N` and loading it back with `!` and `L`, `D` (hex through the BIOS routines), a `BRK` into the mini-monitor
 and `R` back to the shell, the mini-monitor `!` command (examine, an empty line, bad input), the shell `!` command, `$` to
 WozMon, `K` again, and `X` to BASIC after Krusader (a cold start). Without Krusader, a `BRK` in a program returns, as before.
 The BIOS tests (`../test/run_tests.sh`) pass. Not run on the board.
