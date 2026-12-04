@@ -86,39 +86,47 @@ class Board:
         self.out.clear()
         return s
 
-    def run_until_idle(self, limit=6000000):
-        """Run until the program is waiting for a key that nobody typed."""
+    def run_until_idle(self, limit=6000000, quiet=200):
+        """Run until the program is waiting for a key that nobody typed (quiet = how many status
+        reads without a key make it idle: a routine that waits for the line to go quiet needs more)."""
         self.idle = 0
         for _ in range(limit):
             self.cpu.step()
-            if self.idle > 200 and not self.inq:
+            if self.idle > quiet and not self.inq:
                 return True
         raise AssertionError('the program did not finish or wait for a key (output so far: %r)'
                              % bytes(self.out).decode('latin1')[-200:])
 
-    def send(self, text):
+    def send(self, text, quiet=200):
         """Type text and return what the BIOS sent while it handled it."""
         self.inq.extend(text if isinstance(text, (bytes, bytearray)) else text.encode('latin1'))
-        self.run_until_idle()
+        self.run_until_idle(quiet=quiet)
         return self.take()
 
-    def call(self, addr, a=0, x=0, y=0, typed=b'', limit=6000000):
+    def call(self, addr, a=0, x=0, y=0, typed=b'', limit=6000000, p=None):
         """JSR to addr with these registers, like a program does. Returns a Result when it returns."""
         c = self.cpu
         c.a, c.x, c.y = a, x, y
+        if p is not None:
+            c.p = p
         c.sp = STACK_TOP
         c.stPushWord(TRAP - 1)          # the RTS goes to TRAP
         c.pc = addr
         self.inq.extend(typed if isinstance(typed, (bytes, bytearray)) else typed.encode('latin1'))
         self.out.clear()
+        low = c.sp
         for _ in range(limit):
             if c.pc == TRAP:
                 break
             c.step()
+            if c.sp < low:
+                low = c.sp
         else:
             raise AssertionError('call $%04X did not return (output so far: %r)'
                                  % (addr, bytes(self.out).decode('latin1')[-200:]))
-        return Result(c.a, c.x, c.y, bool(c.p & c.CARRY), c.p, self.take(), c.sp)
+        res = Result(c.a, c.x, c.y, bool(c.p & c.CARRY), c.p, self.take(), c.sp)
+        res.stack = (STACK_TOP - 2) - low         # the bytes of stack the routine used, below its return address
+        return res
 
     def run_code(self, addr, limit=2000000):
         """Run machine code at addr (it ends with RTS)."""

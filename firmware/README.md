@@ -51,6 +51,6 @@ The BIOS talks 8-N-1 at 28800 bps.
 
 ## Status
 
-**Version 0.15.0** — tested in the simple6502 emulator and on board rev 1.6.
+**Version 0.16.0** — tested in the simple6502 emulator and on board rev 1.6.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.

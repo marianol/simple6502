@@ -6,7 +6,10 @@
 .setcpu "65C02"                 ; That's what we got
 .debuginfo +
 
-.define VERSION "0.15.0"        ; Define the version number
+VERSION_MAJOR = 0               ; The version number. BIOS_VERSION returns these three numbers
+VERSION_MINOR = 16
+VERSION_PATCH = 0
+.define VERSION .sprintf("%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)   ; and the banner has the text
 
 .include "defines_simple6502.s" ; Include HW Constants and Labels
 .include "zeropage.s"           ; Zero page map 
@@ -710,9 +713,38 @@ load_ihex:
   lda #>errMsg
   sta PTR_TX_H
   jsr serial_out_str
+  jsr discard_input ; the rest of the file is still coming: do not let it reach the program that asked for the load
   sec               ; checksum error, carry set (the records before it are in memory)
   rts
+; discard_input:
+; Reads and throws away what arrives on the serial port until the line has been quiet for about 100 ms
+; (the count starts again with every byte). Used after an error in a stream that is still being sent,
+; so that the rest of it does not end up as keyboard input. Overwrites A, X, Y.
+discard_input:
+  ldy #$40          ; 64 * 256 passes of 13 cycles is about 115 ms at 1.8432 MHz
+  ldx #$00
+@wait:
+  lda ACIA_STATUS
+  and #ACIA_RDRF    ; a byte waiting?
+  bne @byte
+  dex
+  bne @wait
+  dey
+  bne @wait
+  rts               ; quiet for the whole time
+@byte:
+  lda ACIA_DATA     ; discard it and start counting again
+  ldy #$40
+  ldx #$00
+  bra @wait
 
+; bios_version: BIOS_VERSION
+; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.16.0 is A=0, X=16, Y=0).
+bios_version:
+  lda #VERSION_MAJOR
+  ldx #VERSION_MINOR
+  ldy #VERSION_PATCH
+  rts
 ; ihex_save_range: BIOS_IHEX_SAVE
 ; Public way to call save_ihex without WozMon's syntax.
 ;   PTR_TX = first address, A (low) / X (high) = last address, inclusive.

@@ -5,14 +5,27 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.16.0]
 ### Added
-- `test/serial_tests.py` and `test/board.py`: 61 tests that run the complete ROM in py65 with a simulated ACIA console, for what sim65 cannot do
-  (it has no input). They cover `serial_getline` (all the flags and keys), `serial_out_nibble` and `serial_out_hex`, the Intel HEX routines
-  (save ranges, load, noise between records, bad checksum, round trip), `BIOS_WOZ_RUNLINE` and the monitor commands, the BRK vector (default and
-  custom handler), the timer interrupt and `TOCKS`, Krusader (cold and warm start, assemble and run, `S` and `O`, `H`, the mini-monitor, the `X`
-  command after `K`) and BASIC `SAVE` and `LOAD`. `test/run_tests.sh` builds the full ROM and runs them when py65 is installed, and skips them if not.
-  Run against the 0.13.0 ROM, 23 of them fail, as they should.
+- `BIOS_SERIAL_WAIT` ($8045, slot 23): wait for a byte from serial, no echo (a blocking read). A = the byte, X and Y preserved.
+- `BIOS_VERSION` ($8048, slot 24): A = major, X = minor, Y = patch. The numbers are `VERSION_MAJOR`, `VERSION_MINOR` and
+  `VERSION_PATCH` in `BIOS.s`, and the banner text is built from them.
+- The manual has a **Calling conventions and routine reference** section: for every routine the input, the output, the registers it preserves,
+  the meaning of the carry, the stack it uses, and the rules for the other flags (undefined, decimal mode must be off, the I flag is not changed).
+  `BIOS_LOAD` and `BIOS_SAVE` are documented as reserved for the SD card: do not call.
+- The zero page map marks each BIOS variable as `BIOS state` (kept between calls) or `BIOS volatile` (any BIOS call may change it, for example `PTR_TX`),
+  also in `zeropage.s` and the manual.
+### Changed
+- `BIOS_IHEX_LOAD` discards what is still arriving after a checksum error, until the line has been quiet for about 100 ms. Before, the rest of a
+  pasted file reached whatever read the keyboard next (BASIC printed a syntax error for each line).
+### Tested
+- `test/serial_tests.py` has 72 tests that run the complete ROM in py65 with a simulated ACIA console, for what sim65 cannot do (it has no input).
+  They cover `serial_getline` (all the flags and keys), `serial_out_nibble` and `serial_out_hex`, the Intel HEX routines (save ranges, load, noise between
+  records, bad checksum and what follows it, round trip), `BIOS_WOZ_RUNLINE` and the monitor commands, the BRK vector (default and custom handler),
+  the timer interrupt and `TOCKS`, `BIOS_SERIAL_WAIT` and `BIOS_VERSION`, Krusader (cold and warm start, assemble and run, `S` and `O`, `H`, the mini-monitor,
+  the `X` command after `K`) and BASIC `SAVE` and `LOAD`. A contract test checks what the manual says about each routine: the registers it preserves, the
+  meaning of the carry, the interrupt and decimal flags, and the stack it uses. `test/run_tests.sh` builds the full ROM and runs them when py65 is installed.
+  Run against the 0.13.0 ROM, 23 of the first 61 fail, as they should.
 ## [0.15.0]
 ### Added
 - BASIC `LOAD` and `SAVE` work over the serial port as Intel HEX, using `BIOS_IHEX_LOAD` and `BIOS_IHEX_SAVE` (`basic/loadsave.s`).

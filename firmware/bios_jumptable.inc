@@ -48,6 +48,8 @@ BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (lo
 BIOS_KRUSADER       = BIOS_JUMPTABLE + 20*3 ; $803C start Krusader, the editor/assembler/disassembler (monitor command K)
 BIOS_IHEX_LOAD      = BIOS_JUMPTABLE + 21*3 ; $803F load an Intel HEX stream from serial into memory (the monitor L command). Prints OK or CKSUM ERR. Carry clear = OK, set = checksum error. A, X, Y not preserved
 BIOS_IHEX_SAVE      = BIOS_JUMPTABLE + 22*3 ; $8042 send memory as an Intel HEX stream (the monitor S command): BIOS_PTR_TX = first address, A (low) / X (high) = last address, inclusive. A, X, Y not preserved
+BIOS_SERIAL_WAIT    = BIOS_JUMPTABLE + 23*3 ; $8045 wait for a byte from serial, no echo (blocking). A = the byte, X and Y preserved
+BIOS_VERSION        = BIOS_JUMPTABLE + 24*3 ; $8048 the BIOS version: A = major, X = minor, Y = patch
 
 
 

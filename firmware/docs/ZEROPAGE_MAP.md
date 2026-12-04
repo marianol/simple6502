@@ -18,7 +18,7 @@ Zero page variables are declared in these files with `.res`, never as `NAME = $x
 * Zero page that is not declared in these files is scratch. It is marked `free` in the table, and any program running on the machine can use it. The program is responsible for not colliding with the other things it uses.
 * To add a BIOS variable: add it with `.res` at the end of the block it belongs to (or a new block in a free range), then update this table.
 
-Status: `BASIC` = BASIC only, `BIOS` = BIOS only, `SHARED` = shared on purpose, `OVERLAP` = BASIC and BIOS share bytes by accident, `free` = not declared, scratch that programs can use.
+Status: `BASIC` = BASIC only, `BIOS state` = BIOS only, kept between calls (programs may read it where the manual says so), `BIOS volatile` = BIOS only, **any BIOS call may change it, do not rely on it being preserved** (it is scratch for the routine that uses it, and `PTR_TX` is also an input of two routines, set it before each call), `BIOS` = BIOS only, `SHARED` = shared on purpose, `OVERLAP` = BASIC and BIOS share bytes by accident, `free` = not declared, scratch that programs can use.
 
 ## Overlaps
 
@@ -30,27 +30,27 @@ Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon 
 
 | Bytes | Size | BASIC | BIOS | Status | Notes |
 | ----- | ---- | ----- | ---- | ------ | ----- |
-| $00 | 1 |  | ZP_START | BIOS | fault beacon scratch (post_fail only) |
+| $00 | 1 |  | ZP_START | BIOS volatile | fault beacon scratch (post_fail only) |
 | $01-$23 | 35 |  |  | free |  |
-| $24-$25 | 2 |  | XAML/XAMH | BIOS | WozMon |
-| $26-$27 | 2 |  | STL/STH | BIOS | WozMon |
-| $28-$29 | 2 |  | L/H | BIOS | WozMon |
-| $2A | 1 |  | YSAV | BIOS | WozMon |
-| $2B | 1 |  | MODE | BIOS | WozMon |
-| $2C-$2D | 2 |  | WOZ_LINE | BIOS | WozMon, address of the line `WOZ_RUNLINE` runs |
+| $24-$25 | 2 |  | XAML/XAMH | BIOS volatile | WozMon |
+| $26-$27 | 2 |  | STL/STH | BIOS volatile | WozMon |
+| $28-$29 | 2 |  | L/H | BIOS volatile | WozMon |
+| $2A | 1 |  | YSAV | BIOS volatile | WozMon |
+| $2B | 1 |  | MODE | BIOS volatile | WozMon |
+| $2C-$2D | 2 |  | WOZ_LINE | BIOS volatile | WozMon, address of the line `WOZ_RUNLINE` runs |
 | $2E-$2F | 2 |  |  | free |  |
-| $30-$31 | 2 |  | IHEX_ADDR | BIOS | Intel HEX |
-| $32 | 1 |  | IHEX_LEN | BIOS | Intel HEX |
-| $33 | 1 |  | IHEX_TYPE | BIOS | Intel HEX |
-| $34 | 1 |  | IHEX_SUM | BIOS | Intel HEX |
-| $35 | 1 |  | IHEX_TMP | BIOS | Intel HEX |
+| $30-$31 | 2 |  | IHEX_ADDR | BIOS volatile | Intel HEX |
+| $32 | 1 |  | IHEX_LEN | BIOS volatile | Intel HEX |
+| $33 | 1 |  | IHEX_TYPE | BIOS volatile | Intel HEX |
+| $34 | 1 |  | IHEX_SUM | BIOS volatile | Intel HEX |
+| $35 | 1 |  | IHEX_TMP | BIOS volatile | Intel HEX |
 | $36-$3F | 10 |  |  | free |  |
-| $40-$41 | 2 |  | PC_REG_H/L | BIOS | monitor register print |
-| $42 | 1 |  | SP_REG | BIOS | monitor register print |
-| $43 | 1 |  | A_REG | BIOS | monitor register print |
-| $44 | 1 |  | X_REG | BIOS | monitor register print |
-| $45 | 1 |  | Y_REG | BIOS | monitor register print |
-| $46 | 1 |  | SR_REG | BIOS | monitor register print |
+| $40-$41 | 2 |  | PC_REG_H/L | BIOS volatile | monitor register print |
+| $42 | 1 |  | SP_REG | BIOS volatile | monitor register print |
+| $43 | 1 |  | A_REG | BIOS volatile | monitor register print |
+| $44 | 1 |  | X_REG | BIOS volatile | monitor register print |
+| $45 | 1 |  | Y_REG | BIOS volatile | monitor register print |
+| $46 | 1 |  | SR_REG | BIOS volatile | monitor register print |
 | $47-$49 | 3 |  |  | free |  |
 | $4A-$4C | 3 | USR |  | BASIC | `USR(x)` vector, a `JMP`. Set to IQERR at startup. POKE USR+1 (low) and USR+2 (high) to set the routine address |
 | $4D-$4F | 3 | GORESTART |  | BASIC |  |
@@ -117,15 +117,15 @@ Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon 
 | $C1-$D8 | 24 | CHRGET code |  | BASIC | CHRGOT=$C7, CHRGOT2=$CE, TXTPTR=$C8-$C9 |
 | $D9-$DD | 5 | RNDSEED |  | BASIC | part of the CHRGET block (RND writes the seed here) |
 | $DE-$DF | 2 |  |  | free |  |
-| $E0-$E2 | 3 |  | TOCKS | BIOS | jiffy clock |
+| $E0-$E2 | 3 |  | TOCKS | BIOS state | jiffy clock |
 | $E3-$E4 | 2 | MEMSIZ | RAM_SIZE ($E3-$E4) | SHARED | top of memory, first address that is not RAM. The BIOS POST writes it (its RAM_SIZE), BASIC reads it. Shared on purpose |
-| $E5 | 1 |  | PTR_RD_RX_BUF | BIOS |  |
-| $E6 | 1 |  | PTR_WR_RX_BUF | BIOS |  |
-| $E7-$E8 | 2 |  | PTR_TX | BIOS | string pointer |
+| $E5 | 1 |  | PTR_RD_RX_BUF | BIOS state |  |
+| $E6 | 1 |  | PTR_WR_RX_BUF | BIOS state |  |
+| $E7-$E8 | 2 |  | PTR_TX | BIOS volatile | string pointer |
 | $E9 | 1 | BASIC_STARTED | BASIC_STARTED | SHARED | non-zero once BASIC has been cold started. The BIOS reset clears it, BASIC's cold start sets it. The monitor `X` command warm starts BASIC only if it is set. Krusader's entry clears it, because it overwrites the BASIC variables. |
-| $EA | 1 |  | MACHINE_CONFIG | BIOS | one bit per peripheral the BIOS initialized (bit 0 serial, bit 1 VIA1, bit 2 VIA2). Programs may read it, see `bios_jumptable.inc` |
-| $EB | 1 |  | GETLINE_FLAGS | BIOS | option flags of the `serial_getline` call in progress (bit 7 no echo, bit 6 uppercase, bit 5 prompt) |
-| $EC-$ED | 2 |  | BRK_VECTOR | BIOS | where the IRQ handler jumps for a `BRK` (low byte first). The reset points it at an `RTI`. Krusader sets it to its own handler. See `BIOS_BRK_VECTOR` in `bios_jumptable.inc` |
+| $EA | 1 |  | MACHINE_CONFIG | BIOS state | one bit per peripheral the BIOS initialized (bit 0 serial, bit 1 VIA1, bit 2 VIA2). Programs may read it, see `bios_jumptable.inc` |
+| $EB | 1 |  | GETLINE_FLAGS | BIOS volatile | option flags of the `serial_getline` call in progress (bit 7 no echo, bit 6 uppercase, bit 5 prompt) |
+| $EC-$ED | 2 |  | BRK_VECTOR | BIOS state | where the IRQ handler jumps for a `BRK` (low byte first). The reset points it at an `RTI`. Krusader sets it to its own handler. See `BIOS_BRK_VECTOR` in `bios_jumptable.inc` |
 | $EE-$FF | 18 |  |  | free | Krusader uses $F0-$FF while it runs, see above |
 
 ## What the Zxx variables do

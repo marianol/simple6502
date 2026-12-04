@@ -8,6 +8,7 @@ the monitor, and how to build and burn the ROM. The overview, the checklist and 
 
 - [ROM layout](#rom-layout)
 - [BIOS jump table (ABI)](#bios-jump-table-abi)
+- [Calling conventions and routine reference](#calling-conventions-and-routine-reference)
 - [Serial routines](#serial-routines)
 - [Jiffy clock](#jiffy-clock)
 - [Machine configuration byte](#machine-configuration-byte)
@@ -58,8 +59,8 @@ equate there too or the build fails.
 | $8015 | `BIOS_SERIAL_POLL` | Receive a byte, no echo (carry set if data in A) |
 | $8018 | `BIOS_BASIC_COLD` | Cold start MS BASIC (new program, memory cleared) |
 | $801B | `BIOS_BASIC_WARM` | Warm start MS BASIC (keeps the program and variables) |
-| $801E | `BIOS_LOAD`       | Reserved for the SD card LOAD (stub for now, just `RTS`) |
-| $8021 | `BIOS_SAVE`       | Reserved for the SD card SAVE (stub for now, just `RTS`) |
+| $801E | `BIOS_LOAD`       | Reserved for the SD card LOAD (stub for now, just `RTS`, do not call) |
+| $8021 | `BIOS_SAVE`       | Reserved for the SD card SAVE (stub for now, just `RTS`, do not call) |
 | $8024 | `BIOS_GET_TOCKS`  | Read the TOCKS jiffy clock: A = low, X = middle, Y = high |
 | $8027 | `BIOS_VIA_CONFIG`  | Check VIA (X = VIA index): carry clear = found       |
 | $802A | `BIOS_VIA_SET_DDR` | Set DDR (X = VIA index, Y = port 0/1, A = pattern)   |
@@ -71,12 +72,62 @@ equate there too or the build fails.
 | $803C | `BIOS_KRUSADER` | Start Krusader, the editor / assembler / disassembler. Does not return |
 | $803F | `BIOS_IHEX_LOAD` | Load an Intel HEX stream from serial into memory (the monitor `L` command). Carry clear = OK, set = checksum error |
 | $8042 | `BIOS_IHEX_SAVE` | Send memory as an Intel HEX stream (the monitor `S` command): `BIOS_PTR_TX` = first address, A (low) / X (high) = last address, inclusive |
+| $8045 | `BIOS_SERIAL_WAIT` | Wait for a byte from serial, no echo (A = the byte, X and Y preserved) |
+| $8048 | `BIOS_VERSION` | The BIOS version: A = major, X = minor, Y = patch |
 
 ```asm
 .include "bios_jumptable.inc"
         lda #'A'
         jsr BIOS_SERIAL_OUT
 ```
+
+## Calling conventions and routine reference
+
+### Rules for every routine
+
+- Call with `JSR`. The jump table entries are `JMP`s, so the routine returns straight to you. The ones that do not return say so.
+- **Decimal mode must be off** (`CLD`) when you call. The BIOS does not change the D flag, and the hex conversions use `ADC` in binary mode.
+- **Interrupts** stay enabled. The 10 ms timer interrupt can happen inside any routine, and it needs 6 more bytes of stack (3 for the
+  interrupt, 3 for the registers it saves). It keeps A, X and Y. The I flag is never changed, except for a few cycles inside `BIOS_GET_TOCKS`,
+  which gives it back as you had it.
+- **Flags:** a routine returns a result in carry only where the table says so. Every other flag (N, Z, V, C, and D and I as above) is **not
+  defined** on return, do not test them. The BIOS never sets D.
+- **Registers:** A, X and Y are preserved only where the table says so. Everything else may change.
+- **Stack:** the bytes used below the return address, measured in the tests, at their worst. It does not include the interrupt.
+- **Zero page:** the routines use the BIOS zero page. Some of it is **state** that the BIOS keeps between calls (`TOCKS`, `RAM_SIZE`, `BASIC_STARTED`,
+  `MACHINE_CONFIG`, the BRK vector), and some is **volatile**: any BIOS call may change it, so do not keep anything there (`PTR_TX`,
+  `GETLINE_FLAGS`, the WozMon, Intel HEX and register print variables). `PTR_TX` is the one a program meets: it is an input of `BIOS_SERIAL_STR`
+  and `BIOS_IHEX_SAVE`, and the BIOS changes it when it prints its own messages (the Intel HEX routines do). Set it before every call that uses
+  it and do not expect it to be as you left it. See [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
+
+### Reference
+
+| Routine | Input | Output | Preserved | Carry | Stack | Notes |
+|---|---|---|---|---|---|---|
+| `BIOS_COLD_START` | | | | | | Does not return. Resets the machine: POST, the BIOS variables, the serial port, then WozMon. |
+| `BIOS_MONITOR` | | | | | | Does not return. Enters WozMon. |
+| `BIOS_SERIAL_OUT` | A = character | | A, X, Y | | 1 | Waits until the transmitter is ready. |
+| `BIOS_SERIAL_IN` | | A = byte if carry set | X, Y | set = a byte arrived, A = it. Clear = none, A undefined | 3 | Does not wait. Echoes the byte. |
+| `BIOS_SERIAL_POLL` | | A = byte if carry set | X, Y | the same | 0 | Does not wait. No echo. |
+| `BIOS_SERIAL_WAIT` | | A = byte | X, Y | | 0 | Waits for a byte. No echo. |
+| `BIOS_SERIAL_STR` | `PTR_TX` = the string, null-terminated, up to 255 characters | | X, `PTR_TX` | | 3 | A and Y change. |
+| `BIOS_SERIAL_HEX` | A = byte | A = the second digit | X, Y | | 4 | Sends two hex digits. |
+| `BIOS_SERIAL_NIBBLE` | A = value, only the low 4 bits | A = the digit sent | X, Y | | 1 | Sends one hex digit, 0-9 and A-F. |
+| `BIOS_OUT_CRLF` | | | A, X, Y | | 4 | Sends CR and LF. |
+| `BIOS_SERIAL_GETLINE` | A = `GETLINE_*` flags (0 = defaults). X = prompt character if `GETLINE_PROMPT` | `IN_BUF` = the line, null-terminated. Y = its length (0-127) | X | | 6 | Waits for CR. Uses all of `IN_BUF` (128 bytes). A and Y change, A is not a result. |
+| `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **set = the line was run** (an `R`, `L` or `S` that ended counts). **Clear = bad input**, the rest of the line is ignored | 12 + the program for `R` | Uses `$24-$2D`. `X` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. Note that the meaning of the carry is the opposite of the VIA and Intel HEX routines. |
+| `BIOS_IHEX_LOAD` | the stream, typed on the terminal | | none | **clear = loaded** (after the EOF record). **Set = checksum error** | 5 | Waits for the EOF record. Prints `Paste Intel HEX..`, and `OK` or `CKSUM ERR`. After an error it discards what is still arriving until the line has been quiet for about 100 ms. The records before the error, and the data of that record, are in memory. `PTR_TX` changes. |
+| `BIOS_IHEX_SAVE` | `PTR_TX` = first address. A (low), X (high) = last address, inclusive | | none | undefined | 8 | `PTR_TX` changes. If the last address is below the first, only the EOF record is sent. |
+| `BIOS_GET_TOCKS` | | A = low, X = middle, Y = high byte of the 10 ms counter | | | 1 | Without a VIA the counter does not run and reads 0. I flag kept. |
+| `BIOS_VIA_CONFIG` | X = VIA index (0 = VIA1) | | A, X, Y | clear = found and initialized. Set = failed | 1 | |
+| `BIOS_VIA_SET_DDR` | X = VIA index, Y = port (0 = A, 1 = B), A = direction bits (1 = output) | | A, X, Y | clear = done. Set = failed: no such VIA, VIA not found, or port not 0 or 1 | 5 | A failed call does nothing. |
+| `BIOS_VIA_READ` | X = VIA index, Y = port | A = the value | X, Y | the same | 5 | |
+| `BIOS_VIA_WRITE` | X = VIA index, Y = port, A = the value | | A, X, Y | the same | 5 | |
+| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.16.0 is A=0, X=16, Y=0. |
+| `BIOS_BASIC_COLD` | | | | | | Does not return. MS BASIC cold start (new program, memory cleared). Sets `BASIC_STARTED`. |
+| `BIOS_BASIC_WARM` | | | | | | Does not return. Keeps the program and variables. Only after BASIC has been started and nothing overwrote its zero page (check `BASIC_STARTED`, the monitor `X` command does). |
+| `BIOS_KRUSADER` | | | | | | Does not return. Starts Krusader. |
+| `BIOS_LOAD`, `BIOS_SAVE` | | | all | | 0 | **Reserved for the SD card, do not call.** They are stubs: they return at once and do nothing. What they will take is not defined. |
 
 ## Serial routines
 
@@ -299,6 +350,10 @@ All zero page variables are declared in `zeropage.s` with `.res`, not as equates
 `defines_simple6502.s`. Each block has a fixed address and a build-time check, so a
 block that grows into its neighbour (or into the range reserved for BASIC) fails the
 build. The full map, with the BASIC variables, is in [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
+
+The BIOS variables are **state** (kept between calls: `TOCKS`, `RAM_SIZE`, `BASIC_STARTED`, `MACHINE_CONFIG`, the BRK vector) or **volatile**
+(any BIOS call may change them: `PTR_TX`, `GETLINE_FLAGS`, and the WozMon, Intel HEX and register print variables). The map marks each one.
+Do not keep anything of yours in a volatile variable, and set `PTR_TX` before every call that takes it.
 
 ## Building and burning
 

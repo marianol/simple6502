@@ -20,6 +20,9 @@ MONITOR, SERIAL_OUT, SERIAL_HEX, OUT_CRLF = JT + 1 * 3, JT + 2 * 3, JT + 5 * 3, 
 GET_TOCKS = JT + 12 * 3
 SERIAL_GETLINE, SERIAL_NIBBLE, WOZ_RUNLINE = JT + 17 * 3, JT + 18 * 3, JT + 19 * 3
 KRUSADER, IHEX_LOAD, IHEX_SAVE = JT + 20 * 3, JT + 21 * 3, JT + 22 * 3
+SERIAL_WAIT, VERSION = JT + 23 * 3, JT + 24 * 3
+SERIAL_IN, SERIAL_STR, SERIAL_POLL = JT + 3 * 3, JT + 4 * 3, JT + 7 * 3
+VIA_CONFIG, VIA_SET_DDR, VIA_READ, VIA_WRITE = JT + 13 * 3, JT + 14 * 3, JT + 15 * 3, JT + 16 * 3
 # zero page and RAM
 TOCKS, PTR_TX, BASIC_STARTED, MACHINE_CONFIG, BRK_VECTOR = 0xE0, 0xE7, 0xE9, 0xEA, 0xEC
 IN_BUF = 0x0200
@@ -221,6 +224,13 @@ class TestIntelHex(BoardTest):
         self.assertIn('CKSUM ERR', r.out)
         self.assertNotIn('OK', r.out)
 
+    def test_bad_checksum_discards_the_rest_of_the_stream(self):
+        stream = hex_stream(0x0500, bytes(range(1, 100)), bad_checksum=True) + 'text after the file\r'
+        r = self.b.call(IHEX_LOAD, typed=stream)
+        self.assertTrue(r.carry)
+        self.assertEqual(self.b.inq, [], 'everything that was sent has been read')
+        self.assertEqual(r.out.count('CKSUM ERR'), 1, 'one error message, not one per record')
+
     def test_save_then_load_round_trip(self):
         data = bytes((i * 31 + 5) & 0xFF for i in range(300))
         self.b.poke(0x1000, data)
@@ -237,6 +247,123 @@ class TestIntelHex(BoardTest):
         r = self.b.call(IHEX_LOAD, typed=line + ':00000001FF\r')
         self.assertFalse(r.carry)
         self.assertEqual(self.b.peek(0x0500, 2), b'\x00\x00')
+
+
+class TestSerialWaitAndVersion(BoardTest):
+    def test_wait_returns_the_byte_without_echo(self):
+        r = self.b.call(SERIAL_WAIT, typed='Q', x=7, y=9)
+        self.assertEqual((r.a, r.x, r.y, r.out), (ord('Q'), 7, 9, ''))
+
+    def test_wait_waits(self):
+        c = self.b.cpu
+        c.a, c.x, c.y, c.sp = 0, 0, 0, 0xFD
+        c.stPushWord(TRAP - 1)
+        c.pc = SERIAL_WAIT
+        for _ in range(5000):
+            c.step()
+        self.assertNotEqual(c.pc, TRAP, 'still waiting, nothing was typed')
+        self.b.inq.append(ord('z'))
+        for _ in range(100):
+            if c.pc == TRAP:
+                break
+            c.step()
+        self.assertEqual((c.pc, c.a), (TRAP, ord('z')))
+
+    def test_version_matches_the_banner(self):
+        m = re.search(r'BIOS v(\d+)\.(\d+)\.(\d+)', self.b.boot_output)
+        r = self.b.call(VERSION)
+        self.assertEqual((r.a, r.x, r.y), tuple(int(g) for g in m.groups()))
+
+
+class TestContract(BoardTest):
+    """What the manual says each routine preserves, and how many bytes of stack it uses (BIOS_MANUAL.md,
+    Routine reference). If one of these fails, change the routine or the manual."""
+    A, X, Y = 0xA5, 0x5A, 0xC3
+
+    def check(self, name, addr, preserved, stack, typed=b'', a=None, x=None, y=None, setup=None, p=None):
+        self.b.restore()
+        if setup:
+            setup(self.b)
+        a = self.A if a is None else a
+        x = self.X if x is None else x
+        y = self.Y if y is None else y
+        r = self.b.call(addr, a=a, x=x, y=y, typed=typed, p=p)
+        got = {'A': r.a, 'X': r.x, 'Y': r.y}
+        want = {'A': a, 'X': x, 'Y': y}
+        for reg in preserved:
+            self.assertEqual(got[reg], want[reg], '%s must preserve %s' % (name, reg))
+        self.assertLessEqual(r.stack, stack, '%s uses %d bytes of stack, the manual says %d' % (name, r.stack, stack))
+        return r
+
+    def test_registers_and_stack(self):
+        ptr = lambda b: (b.poke(0x0500, b'hi\x00'), b.poke(PTR_TX, b'\x00\x05'))
+        self.check('SERIAL_OUT', SERIAL_OUT, 'AXY', 1, a=0x41)
+        self.check('SERIAL_IN', SERIAL_IN, 'XY', 3, typed='q')
+        self.check('SERIAL_IN (none)', SERIAL_IN, 'XY', 3)
+        self.check('SERIAL_POLL', SERIAL_POLL, 'XY', 0, typed='q')
+        self.check('SERIAL_WAIT', SERIAL_WAIT, 'XY', 0, typed='q')
+        self.check('SERIAL_STR', SERIAL_STR, 'X', 3, setup=ptr)
+        self.check('SERIAL_HEX', SERIAL_HEX, 'XY', 4)
+        self.check('SERIAL_NIBBLE', SERIAL_NIBBLE, 'XY', 1)
+        self.check('OUT_CRLF', OUT_CRLF, 'AXY', 4)
+        self.check('GETLINE', SERIAL_GETLINE, 'X', 6, typed='abc\r')
+        self.check('GETLINE (prompt)', SERIAL_GETLINE, 'X', 6, typed='abc\r', a=GETLINE_PROMPT | GETLINE_UPPER)
+        self.check('GET_TOCKS', GET_TOCKS, '', 1)
+        self.check('VERSION', VERSION, '', 0)
+        for name, addr, xx, yy in (('VIA_CONFIG', VIA_CONFIG, 0, 0), ('VIA_SET_DDR', VIA_SET_DDR, 0, 1),
+                                   ('VIA_READ', VIA_READ, 0, 0), ('VIA_WRITE', VIA_WRITE, 0, 1),
+                                   ('VIA_WRITE bad port', VIA_WRITE, 0, 2), ('VIA_READ bad index', VIA_READ, 1, 0)):
+            pres = 'XY' if name.startswith('VIA_READ') else 'AXY'
+            self.check(name, addr, pres, 5, x=xx, y=yy)
+
+    def test_the_wozmon_and_intel_hex_routines_stack(self):
+        line = lambda s: (lambda b: b.poke(0x0500, s.encode() + b'\x00'))
+        self.check('WOZ_RUNLINE store', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('400:11'))
+        self.check('WOZ_RUNLINE block', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('400.440'))
+        self.check('WOZ_RUNLINE S', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('400.440S'))
+        self.check('WOZ_RUNLINE L', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('L'), typed=hex_stream(0x0600, b'\x01\x02'))
+        self.check('IHEX_LOAD', IHEX_LOAD, '', 5, typed=hex_stream(0x0600, bytes(range(40))))
+        self.check('IHEX_LOAD (error)', IHEX_LOAD, '', 5, typed=hex_stream(0x0600, bytes(range(40)), bad_checksum=True))
+        self.check('IHEX_SAVE', IHEX_SAVE, '', 8, a=0x0F, x=0x05, setup=lambda b: b.poke(PTR_TX, b'\x00\x05'))
+
+    def test_serial_str_keeps_ptr_tx(self):
+        self.b.poke(0x0500, b'hi\x00')
+        self.b.poke(PTR_TX, b'\x00\x05')
+        self.b.call(SERIAL_STR)
+        self.assertEqual(self.b.peek(PTR_TX, 2), b'\x00\x05')
+
+    def test_the_interrupt_flag_is_not_changed(self):
+        for flag in (0x00, 0x04):                               # I clear, I set
+            for name, addr, kw in (('GET_TOCKS', GET_TOCKS, {}), ('SERIAL_OUT', SERIAL_OUT, {'a': 0x41}),
+                                   ('VIA_WRITE', VIA_WRITE, {'x': 0, 'y': 0}), ('VERSION', VERSION, {})):
+                self.b.restore()
+                r = self.b.call(addr, p=0x20 | flag, **kw)
+                self.assertEqual(r.p & 0x04, flag, '%s with the I flag %d' % (name, flag))
+
+    def test_the_decimal_flag_is_not_changed(self):
+        for name, addr, kw in (('SERIAL_OUT', SERIAL_OUT, {'a': 0x41}), ('GET_TOCKS', GET_TOCKS, {}), ('VERSION', VERSION, {})):
+            self.b.restore()
+            r = self.b.call(addr, p=0x20, **kw)
+            self.assertEqual(r.p & 0x08, 0, name)
+
+    def test_carry_results(self):
+        # SERIAL_IN and POLL: set = a byte
+        self.assertTrue(self.b.call(SERIAL_IN, typed='a').carry)
+        self.assertFalse(self.b.call(SERIAL_IN).carry)
+        self.assertTrue(self.b.call(SERIAL_POLL, typed='a').carry)
+        self.assertFalse(self.b.call(SERIAL_POLL).carry)
+        # VIA: clear = done, set = failed
+        self.assertFalse(self.b.call(VIA_CONFIG, x=0).carry)
+        self.assertTrue(self.b.call(VIA_CONFIG, x=1).carry)
+        self.assertTrue(self.b.call(VIA_WRITE, x=0, y=2).carry)
+        # Intel HEX load: clear = loaded, set = checksum error
+        self.assertFalse(self.b.call(IHEX_LOAD, typed=hex_stream(0x0600, b'\x01')).carry)
+        self.assertTrue(self.b.call(IHEX_LOAD, typed=hex_stream(0x0600, b'\x01', bad_checksum=True)).carry)
+
+    def test_reserved_slots_do_nothing(self):
+        for addr in (JT + 10 * 3, JT + 11 * 3):
+            r = self.b.call(addr, a=1, x=2, y=3)
+            self.assertEqual((r.a, r.x, r.y, r.out, r.stack), (1, 2, 3, '', 0))
 
 
 class TestWozRunline(BoardTest):
@@ -506,8 +633,10 @@ class TestBasicLoadSave(BoardTest):
     def test_bad_checksum_clears_the_program_and_basic_keeps_working(self):
         self.basic()
         self.b.send('10 PRINT "HI"\r')
-        out = self.b.send('LOAD\r' + hex_stream(0x0401, bytes(range(1, 10)), bad_checksum=True).replace(':00000001FF\r', ''))
+        # a file with many records and a bad first one: the rest of it must not reach BASIC as input
+        out = self.b.send('LOAD\r' + hex_stream(0x0401, bytes(range(1, 80)), bad_checksum=True), quiet=40000)
         self.assertIn('CKSUM ERR', out)
+        self.assertNotIn('SYNTAX', out)
         self.assertTrue(out.rstrip().endswith('READY.'))
         self.assertIn(' 2 ', self.b.send('PRINT 1+1\r'))
         self.assertNotIn('PRINT', self.b.send('LIST\r'))
