@@ -27,8 +27,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Notes
 - Tested in a 6502 simulator (py65) with a simulated ACIA: examine, store, block examine, bad input, ESC,
   backspace, lower case input and the R command in the monitor, and `BIOS_WOZ_RUNLINE` called through the
-  jump table with the line at different addresses. The L, S, X and K commands were not tested. Not run on
-  the board.
+  jump table with the line at different addresses. The L, S, X and K commands were not tested in the simulator.
+- Tested on the board (rev 1.6): works as expected.
 - An empty line leaves a blank line before the next prompt, because `serial_getline` starts a line with CR+LF.
 ## [0.12.1]
 ### Added
