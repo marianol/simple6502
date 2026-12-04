@@ -1,0 +1,79 @@
+; KRUSADER - rom.asm (platform: simple6502 SBC)
+;
+; Included at the end of krusader.asm. The platform code for the simple6502:
+;   - the entry point, in its own segment at the start of Krusader's ROM region
+;   - the BRK handler that the BIOS jumps to
+;   - GETKEY, on top of the BIOS serial routines
+;   - GETLINE, for the ! command
+; There is no RESET code and there are no vectors: the BIOS owns them, it initialises the
+; hardware, and starts Krusader (monitor command K, or $CC00 R) through BIOS_KRUSADER.
+
+; ---------------------------------------------------------------------------
+; Entry point: the first bytes of the ROM region. The BIOS jump table jumps here
+; (BIOS_KRUSADER -> KRUSADER_START), so it must stay at KRUSADER_START.
+; ---------------------------------------------------------------------------
+.segment "KRUSHEADER"
+.assert * = KRUSADER_START, lderror, "Krusader's entry point is not at KRUSADER_START (bios_jumptable.inc)"
+        JMP KENTRY
+
+.segment KRUSADER_SEGMENT
+; ---------------------------------------------------------------------------
+; KENTRY: forget that BASIC was started, take over BRK, then start Krusader.
+; ---------------------------------------------------------------------------
+KENTRY:
+        STZ BIOS_BASIC_STARTED  ; Krusader overwrites the BASIC variables: the monitor X command must cold start BASIC
+        LDA #<KBRK
+        STA BIOS_BRK_VECTOR
+        LDA #>KBRK
+        STA BIOS_BRK_VECTOR+1
+        JMP MAIN                ; MAIN sets up the stack, so it does not matter how we got here
+
+; ---------------------------------------------------------------------------
+; KBRK: the BIOS IRQ handler jumps here for a BRK, with A, X, Y and the stack
+; exactly as they were at the BRK. It stays set after leaving Krusader, which is
+; harmless: RUNFLAG is only set while a program that Krusader started is running.
+; ---------------------------------------------------------------------------
+KBRK:
+.if MINIMONITOR
+        BIT RUNFLAG             ; bit 7 set: a program started from Krusader
+        BPL @OTHER
+        JMP DEBUG               ; the mini-monitor
+@OTHER:
+.endif
+        RTI                     ; not ours: return, like the BIOS default
+
+; ---------------------------------------------------------------------------
+; GETKEY: non-blocking key read. C=1 and A=the character, or C=0 if none. X and Y preserved.
+; BIOS_SERIAL_POLL does the read (no echo). The conversions Krusader relies on:
+;   lowercase -> uppercase
+;   DEL ($7F) -> BS ($08)
+; Enter arrives as CR. Line feeds are dropped by Krusader's GETCH.
+; ---------------------------------------------------------------------------
+GETKEY:
+        JSR BIOS_SERIAL_POLL
+        BCC @DONE               ; no character: C=0
+        AND #$7F                ; 7-bit ASCII
+        CMP #$7F                ; DEL?
+        BNE @CASE
+        LDA #BS                 ; yes, make it a backspace
+        BNE @KEY                ; always taken
+@CASE:  CMP #'a'
+        BCC @KEY
+        CMP #'z'+1
+        BCS @KEY
+        AND #$DF                ; lowercase to uppercase
+@KEY:   SEC
+@DONE:  RTS
+
+; ---------------------------------------------------------------------------
+; GETLINE: used by the shell ! command (and the mini-monitor): read one WozMon line, run it
+; and return. The BIOS reads the line into IN_BUF (echo, BS and DEL, ESC restarts the line,
+; a-z to A-Z) and WozMon's parser runs it. An empty line does nothing, so that is how to
+; cancel. Returns C=1 if the line ran, C=0 if it was not a command.
+; ---------------------------------------------------------------------------
+GETLINE:
+        LDA #GETLINE_UPPER
+        JSR BIOS_SERIAL_GETLINE ; the line is in IN_BUF, null-terminated
+        LDA #<BIOS_IN_BUF
+        LDX #>BIOS_IN_BUF
+        JMP BIOS_WOZ_RUNLINE    ; returns to our caller

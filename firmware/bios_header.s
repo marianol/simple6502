@@ -30,6 +30,7 @@
 ; 17    $8033    J_SERIAL_GETLINE - read a line into IN_BUF (A = GETLINE_* flags, Y = length)
 ; 18    $8036    J_SERIAL_NIBBLE - transmit the low nibble of A as one ASCII hex digit
 ; 19    $8039    J_WOZ_RUNLINE - run the WozMon line at A (low) / X (high) (C=1 done, C=0 bad input)
+; 20    $803C    J_KRUSADER    - start Krusader, the editor/assembler/disassembler
 ;
 ; The equates for these addresses live in bios_jumptable.inc for programs to
 ; include. The .asserts at the end of this file stop the build if the two get
@@ -57,6 +58,7 @@ J_VIA_WRITE:   jmp via_write        ; slot 16 $8030
 J_SERIAL_GETLINE: jmp serial_getline ; slot 17 $8033
 J_SERIAL_NIBBLE: jmp serial_out_nibble ; slot 18 $8036
 J_WOZ_RUNLINE: jmp WOZ_RUNLINE      ; slot 19 $8039
+J_KRUSADER:    jmp KRUSADER_START   ; slot 20 $803C  Krusader's own entry, $CC00
 
 ; Keep MONITOR as an alias for existing code that referenced it.
 MONITOR = J_MONITOR
@@ -83,4 +85,8 @@ MONITOR = J_MONITOR
 .assert J_SERIAL_GETLINE = BIOS_SERIAL_GETLINE, lderror, "jump table slot 17 does not match bios_jumptable.inc"
 .assert J_SERIAL_NIBBLE = BIOS_SERIAL_NIBBLE, lderror, "jump table slot 18 does not match bios_jumptable.inc"
 .assert J_WOZ_RUNLINE = BIOS_WOZ_RUNLINE, lderror, "jump table slot 19 does not match bios_jumptable.inc"
+.assert J_KRUSADER    = BIOS_KRUSADER,    lderror, "jump table slot 20 does not match bios_jumptable.inc"
 .assert MACHINE_CONFIG = BIOS_MACHINE_CONFIG, lderror, "MACHINE_CONFIG in zeropage.s does not match BIOS_MACHINE_CONFIG in bios_jumptable.inc"
+.assert BRK_VECTOR = BIOS_BRK_VECTOR, lderror, "BRK_VECTOR in zeropage.s does not match BIOS_BRK_VECTOR in bios_jumptable.inc"
+.assert BASIC_STARTED = BIOS_BASIC_STARTED, lderror, "BASIC_STARTED in zeropage.s does not match BIOS_BASIC_STARTED in bios_jumptable.inc"
+.assert IN_BUF = BIOS_IN_BUF, lderror, "IN_BUF in defines_simple6502.s does not match BIOS_IN_BUF in bios_jumptable.inc"

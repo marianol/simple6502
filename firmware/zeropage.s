@@ -140,5 +140,7 @@ MACHINE_CONFIG:         ; One bit per peripheral, set when the BIOS found and in
   .res 1                ; reset clears it. Programs may read it, the bits are BIOS_CFG_* in bios_jumptable.inc.
 GETLINE_FLAGS:         ; Option flags of the serial_getline call in progress (GETLINE_* in bios_jumptable.inc).
   .res 1                ; Set from A on every call, only meaningful while serial_getline runs.
+BRK_VECTOR:             ; Where the IRQ handler jumps when the interrupt is a BRK. The reset points it at an
+  .res 2                ; RTI. A program with its own BRK handler (Krusader) puts the address here.
 .assert * <= $100, error, "zero page: BIOS system block runs past the end of the zero page"
 .assert TOCKS > BASIC_ZP_END, error, "zero page: BIOS system block overlaps the BASIC variables"

@@ -70,6 +70,10 @@ reset:
   stz MACHINE_CONFIG  ; no peripheral is initialized yet
   stz RAM_SIZE_L      ; POST will initialize this
   stz RAM_SIZE_H
+  lda #<brk_default   ; a BRK does nothing until a program sets its own handler
+  sta BRK_VECTOR
+  lda #>brk_default
+  sta BRK_VECTOR+1
   ldx #$FF          ; A2 FF
   txs               ; 9A      set the stack start
   jsr post          ; do the rest of POST (RAM walk)
@@ -604,6 +608,8 @@ cmd_dispatch:
   beq @save
   cmp #'X'          ; exit to BASIC?
   beq @basic
+  cmp #'K'          ; start Krusader?
+  beq @krusader
   rts               ; not a command, back to WozMon hex parse (A,X intact)
 @run:
   jsr @run_sub      ; JSR so an RTS from the user program returns here
@@ -623,6 +629,8 @@ cmd_dispatch:
   jmp J_BASIC_WARM  ; yes, back to the READY prompt, program and variables kept
 @basic_cold:
   jmp J_BASIC_COLD  ; first time, start BASIC
+@krusader:
+  jmp J_KRUSADER    ; Krusader resets the stack itself, like BASIC
 ; WOZ_EXIT:
 ; Ends an R, L or S command. cmd_dispatch was called from WOZ_RUNLINE, so drop its return
 ; address and return to the caller of WOZ_RUNLINE with C=1 (the line was run). The monitor
@@ -903,6 +911,17 @@ irq_handler:
     pha                   ; save A, X and Y, in this order
     phx
     phy
+    ; Is it a BRK? The interrupt pushed P, and its B flag (bit 4) is set for a BRK. After the three
+    ; pushes above P is at $0104,X (Y, X and A are at $0101,X to $0103,X).
+    tsx
+    lda $0104,x
+    and #$10
+    beq @irq              ; B clear: a hardware interrupt
+    ply                   ; a BRK: give the registers back, so the handler gets A, X, Y and the
+    plx                   ; stack (P, PCL, PCH) exactly as they were at the BRK
+    pla
+    jmp (BRK_VECTOR)      ; reset: brk_default (an RTI). A program can put its own handler here
+@irq:
     ; Was it VIA1 Timer 1? Check IFR bit 6. (If the VIA is absent this reads
     ; open bus, but then it is not an IRQ source so the board won't assert IRQ.)
     lda VIA1_IFR
@@ -923,6 +942,11 @@ irq_handler:
     pla
     rti         ; 40 
 
+; # BRK default
+; What BRK_VECTOR points to after a reset. The registers and the stack are as they were at the BRK,
+; so the RTI returns to the byte after the BRK's padding byte, like before BRK was passed on.
+brk_default:
+    rti
 ; # NMI Handler Vector 
 nmi_handler:
     nop       ; EA

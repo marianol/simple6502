@@ -45,18 +45,31 @@ GETLINE_UPPER       = %01000000         ; bit 6: convert a-z to A-Z
 GETLINE_PROMPT      = %00100000         ; bit 5: print the character in X as a prompt at the start of every line
 BIOS_SERIAL_NIBBLE  = BIOS_JUMPTABLE + 18*3 ; $8036 transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved)
 BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE, < 255 chars. C=1 line run, C=0 bad input. A, X, Y not preserved. X and K commands do not return
+BIOS_KRUSADER       = BIOS_JUMPTABLE + 20*3 ; $803C start Krusader, the editor/assembler/disassembler (monitor command K)
 
 
 
 ; Machine configuration byte, in zero page. One bit per peripheral: the BIOS sets it when it has
 ; found and initialized the peripheral. 
 BIOS_MACHINE_CONFIG = $EA
+; BASIC_STARTED, in zero page: non-zero once BASIC has been cold started. A program that overwrites the BASIC
+; variables (Krusader does) must clear it, so that the monitor X command cold starts BASIC.
+BIOS_BASIC_STARTED  = $E9
+; The line buffer of serial_getline and WozMon (IN_BUF in defines_simple6502.s, 128 bytes).
+BIOS_IN_BUF         = $0200
 BIOS_CFG_SERIAL     = %00000001         ; bit 0: on board serial port (ACIA) initialized
 BIOS_CFG_VIA1       = %00000010         ; bit 1: VIA 1 found and initialized (the TOCKS clock runs)
 BIOS_CFG_VIA2       = %00000100         ; bit 2: VIA 2 (reserved, nothing sets it yet)
+; BRK vector, in zero page (2 bytes, low byte first). The IRQ handler jumps through it when the interrupt is a BRK.
+; A, X and Y are as they were at the BRK and the stack holds P, PCL and PCH on top. The reset points it at
+; an RTI, so a BRK is ignored until a program (such as Krusader) puts its own handler here.
+BIOS_BRK_VECTOR     = $EC
 
 ; MS BASIC's own entry points, the two JMPs at the start of its ROM region
 ; (basic/header.s, BASROM at $DC00 in simple6502.cfg). The jump table slots above
 ; go there. basic/header.s checks at link time that BASIC really starts at these.
 BASIC_COLD_START    = $DC00            ; cold start
 BASIC_WARM_START    = $DC03            ; warm start (RESTART)
+; Krusader's entry point, the first bytes of its ROM region (krusader.cfg, KRUSADER at $CC00).
+; The jump table slot BIOS_KRUSADER goes there. Krusader checks at link time that it really starts here.
+KRUSADER_START      = $CC00

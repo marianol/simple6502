@@ -32,3 +32,5 @@ fp-info-cache
 firmware/out/*.o
 firmware/out/*.lst
 firmware/out/*.hex
+# Krusader standalone build output
+firmware/krusader/out/
