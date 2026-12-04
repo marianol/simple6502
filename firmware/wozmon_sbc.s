@@ -45,16 +45,16 @@ WOZLINE:
                 LDA     #<IN_BUF       ; * Run the line in IN_BUF
                 LDX     #>IN_BUF
                 JSR     WOZ_RUNLINE
-                BCS     WOZLINE        ; * Line done: next prompt
+                BCC     WOZLINE        ; * Line done: next prompt
                 LDA     #$3F           ; * Bad input: ignore the line, show a "?"
                 JSR     ECHO
                 BRA     WOZLINE        ; * and the next prompt
 ; WOZ_RUNLINE: run the WozMon command line at the address in A (low) and X (high).
 ; Also public as BIOS_WOZ_RUNLINE.
 ; The line must be null-terminated, in UPPER CASE, and shorter than 255 characters.
-; Returns C=1 when the line was run (an R, L or S command that ended also counts), and
-; C=0 when the line has something that is not a command or a hex number: the rest of
-; the line is ignored. A, X, Y are not preserved. It uses the WozMon zero page
+; Returns C=0 when the line was run (an R or S command that ended also counts, and an L that
+; loaded). C=1 when the line has something that is not a command or a hex number, the rest of
+; the line is ignored, or when an L command ended with a checksum error. A, X, Y are not preserved. It uses the WozMon zero page
 ; variables (XAML..MODE and WOZ_LINE). The X and K commands do not return.
 WOZ_RUNLINE:
                 STA     WOZ_LINE       ; Keep the address of the line
@@ -72,7 +72,7 @@ BLSKIP:
 NEXTITEM:
                 LDA     (WOZ_LINE),Y   ; Get character.
                 BNE     NOTEOL         ; Not the null that ends the line.
-                SEC                    ; * Done this line.
+                CLC                    ; * Done this line: carry clear.
                 RTS
 NOTEOL:
                 CMP     #$2E           ; "."?
@@ -110,7 +110,7 @@ HEXSHIFT:
 NOTHEX:
                 CPY     YSAV           ; Check if L, H empty (no hex digits).
                 BNE     HEXOK          ; No, there is a number.
-                CLC                    ; * Yes, ignore the line (the caller gives a new prompt).
+                SEC                    ; * Yes, ignore the line: carry set (the caller shows a "?").
                 RTS
 HEXOK:
                 BIT     MODE           ; Test MODE byte.

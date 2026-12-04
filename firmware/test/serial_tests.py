@@ -324,7 +324,7 @@ class TestContract(BoardTest):
         self.check('WOZ_RUNLINE L', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('L'), typed=hex_stream(0x0600, b'\x01\x02'))
         self.check('IHEX_LOAD', IHEX_LOAD, '', 5, typed=hex_stream(0x0600, bytes(range(40))))
         self.check('IHEX_LOAD (error)', IHEX_LOAD, '', 5, typed=hex_stream(0x0600, bytes(range(40)), bad_checksum=True))
-        self.check('IHEX_SAVE', IHEX_SAVE, '', 8, a=0x0F, x=0x05, setup=lambda b: b.poke(PTR_TX, b'\x00\x05'))
+        self.check('IHEX_SAVE', IHEX_SAVE, '', 10, a=0x0F, x=0x05, setup=lambda b: b.poke(PTR_TX, b'\x00\x05'))
 
     def test_serial_str_keeps_ptr_tx(self):
         self.b.poke(0x0500, b'hi\x00')
@@ -347,11 +347,12 @@ class TestContract(BoardTest):
             self.assertEqual(r.p & 0x08, 0, name)
 
     def test_carry_results(self):
-        # SERIAL_IN and POLL: set = a byte
-        self.assertTrue(self.b.call(SERIAL_IN, typed='a').carry)
-        self.assertFalse(self.b.call(SERIAL_IN).carry)
-        self.assertTrue(self.b.call(SERIAL_POLL, typed='a').carry)
-        self.assertFalse(self.b.call(SERIAL_POLL).carry)
+        # The convention: carry set = error, failure or nothing, carry clear = success.
+        # SERIAL_IN and POLL: clear = a byte, set = nothing
+        self.assertFalse(self.b.call(SERIAL_IN, typed='a').carry)
+        self.assertTrue(self.b.call(SERIAL_IN).carry)
+        self.assertFalse(self.b.call(SERIAL_POLL, typed='a').carry)
+        self.assertTrue(self.b.call(SERIAL_POLL).carry)
         # VIA: clear = done, set = failed
         self.assertFalse(self.b.call(VIA_CONFIG, x=0).carry)
         self.assertTrue(self.b.call(VIA_CONFIG, x=1).carry)
@@ -359,6 +360,14 @@ class TestContract(BoardTest):
         # Intel HEX load: clear = loaded, set = checksum error
         self.assertFalse(self.b.call(IHEX_LOAD, typed=hex_stream(0x0600, b'\x01')).carry)
         self.assertTrue(self.b.call(IHEX_LOAD, typed=hex_stream(0x0600, b'\x01', bad_checksum=True)).carry)
+        # Intel HEX save cannot fail: clear
+        self.b.poke(PTR_TX, b'\x00\x05')
+        self.assertFalse(self.b.call(IHEX_SAVE, a=0x0F, x=0x05, p=0x21).carry)           # even if the caller had it set
+        # WOZ_RUNLINE: clear = the line ran, set = bad input
+        self.line_at(0x0500, '400:11')
+        self.assertFalse(self.b.call(WOZ_RUNLINE, a=0, x=5, p=0x21).carry)
+        self.line_at(0x0500, 'G')
+        self.assertTrue(self.b.call(WOZ_RUNLINE, a=0, x=5).carry)
 
     def test_reserved_slots_do_nothing(self):
         for addr in (JT + 10 * 3, JT + 11 * 3):
@@ -373,10 +382,10 @@ class TestWozRunline(BoardTest):
 
     def test_store_and_examine(self):
         r = self.run_line('400:11 22 33')
-        self.assertTrue(r.carry)
+        self.assertFalse(r.carry)
         self.assertEqual(self.b.peek(0x0400, 3), b'\x11\x22\x33')
         r = self.run_line('400')
-        self.assertEqual((r.carry, r.out), (True, '\r\n0400: 11'))
+        self.assertEqual((r.carry, r.out), (False, '\r\n0400: 11'))
         r = self.run_line('400.402')
         self.assertEqual(r.out, '\r\n0400: 11 22 33')
 
@@ -388,37 +397,47 @@ class TestWozRunline(BoardTest):
     def test_line_anywhere_in_memory(self):
         for at in (0x0500, 0x6A10, 0x1234, 0x0200):
             r = self.run_line('600:AB', at=at)
-            self.assertTrue(r.carry, hex(at))
+            self.assertFalse(r.carry, hex(at))
             self.assertEqual(self.b.peek(0x0600)[0], 0xAB)
             self.b.poke(0x0600, 0)
 
     def test_empty_line_is_done(self):
         for line in ('', '   '):
             r = self.run_line(line)
-            self.assertEqual((r.carry, r.out), (True, ''))
+            self.assertEqual((r.carry, r.out), (False, ''))
 
-    def test_bad_input_clears_carry(self):
-        self.assertFalse(self.run_line('G').carry)
-        self.assertFalse(self.run_line('400:11 G').carry)
+    def test_bad_input_sets_carry(self):
+        self.assertTrue(self.run_line('G').carry)
+        self.assertTrue(self.run_line('400:11 G').carry)
 
     def test_run_command(self):
         self.b.poke(0x0600, bytes([0xA9, 0x77, 0x8D, 0x00, 0x07, 0x60]))       # lda #$77, sta $0700, rts
         r = self.run_line('600R')
-        self.assertTrue(r.carry)
+        self.assertFalse(r.carry)
         self.assertEqual(self.b.peek(0x0700)[0], 0x77)
+
+    def test_run_command_carry_is_not_the_programs(self):
+        self.b.poke(0x0600, bytes([0x38, 0x60]))                # sec, rts: the program leaves the carry set
+        self.assertFalse(self.run_line('600R').carry)
 
     def test_save_command(self):
         self.b.poke(0x0400, b'\x01\x02\x03')
         r = self.run_line('400.402S')
-        self.assertTrue(r.carry)
+        self.assertFalse(r.carry)
         records, eof = hex_records(r.out)
         self.assertEqual((records, eof), ([(0x0400, b'\x01\x02\x03')], True))
 
     def test_load_command(self):
         self.line_at(0x0500, 'L')
         r = self.b.call(WOZ_RUNLINE, a=0, x=5, typed=hex_stream(0x0600, b'\xDE\xAD'))
-        self.assertTrue(r.carry)
+        self.assertFalse(r.carry)
         self.assertEqual(self.b.peek(0x0600, 2), b'\xDE\xAD')
+
+    def test_load_command_with_a_checksum_error_sets_carry(self):
+        self.line_at(0x0500, 'L')
+        r = self.b.call(WOZ_RUNLINE, a=0, x=5, typed=hex_stream(0x0600, b'\xDE\xAD', bad_checksum=True))
+        self.assertTrue(r.carry)
+        self.assertIn('CKSUM ERR', r.out)
 
     def test_stack_is_balanced(self):
         for line in ('400:11', '600R', 'L', '400.402S', 'G'):
@@ -623,6 +642,19 @@ class TestBasicLoadSave(BoardTest):
         lst = self.b.send('LIST\r')
         self.assertLess(lst.index('10 PRINT 1'), lst.index('15 PRINT 9'))
         self.assertLess(lst.index('15 PRINT 9'), lst.index('20 PRINT 2'))
+
+    def test_ctrl_c_stops_a_running_program(self):
+        self.basic()
+        self.b.send('10 GOTO 10\r')
+        out = self.b.send('RUN\r\x03')                        # BASIC polls the keyboard between statements
+        self.assertIn('BREAK', out)
+        self.assertTrue(out.rstrip().endswith('READY.'))
+
+    def test_a_key_that_is_not_ctrl_c_is_ignored_while_running(self):
+        self.basic()
+        self.b.send('10 FOR I=1 TO 50:NEXT:PRINT \"DONE\"\r')
+        out = self.b.send('RUN\rabc')
+        self.assertIn('DONE', out)
 
     def test_save_of_an_empty_program(self):
         self.basic()

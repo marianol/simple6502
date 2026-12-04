@@ -8,16 +8,19 @@
 ; slot - that would shift every entry below it and break existing binaries.
 ; Add new routines to the end only.
 ;
+; CARRY CONVENTION: carry set (SEC, BCS) = error, failure or done / end / nothing there. Carry clear (CLC, BCC) = success or normal
+; continuation, like the Apple II ROM, ProDOS and the Commodore KERNAL. See docs/BIOS_MANUAL.md.
+;
 ; Slot  Address  Routine
 ; ----  -------  ----------------------------------------------------------
 ;  0    $8000    J_COLD_START  - cold start / reset entry
 ;  1    $8003    J_MONITOR     - enter WozMon monitor
 ;  2    $8006    J_SERIAL_OUT  - transmit A over serial
-;  3    $8009    J_SERIAL_IN   - receive a byte (carry set if data)
+;  3    $8009    J_SERIAL_IN   - receive a byte (carry clear = data in A, set = none)
 ;  4    $800C    J_SERIAL_STR  - transmit null-terminated string @ PTR_TX
 ;  5    $800F    J_SERIAL_HEX  - transmit A as two ASCII hex digits
 ;  6    $8012    J_OUT_CRLF    - transmit CR+LF
-;  7    $8015    J_SERIAL_POLL - receive a byte, no echo (carry set if data)
+;  7    $8015    J_SERIAL_POLL - receive a byte, no echo (carry clear = data in A, set = none)
 ;  8    $8018    J_BASIC_COLD  - cold start MS BASIC (new program, memory cleared)
 ;  9    $801B    J_BASIC_WARM  - warm start MS BASIC (keeps the program and variables)
 ; 10    $801E    J_LOAD        - reserved for the SD card LOAD (stub for now, just RTS)
@@ -29,7 +32,7 @@
 ; 16    $8030    J_VIA_WRITE   - write port (X = VIA index, Y = port 0/1, A = data)
 ; 17    $8033    J_SERIAL_GETLINE - read a line into IN_BUF (A = GETLINE_* flags, Y = length)
 ; 18    $8036    J_SERIAL_NIBBLE - transmit the low nibble of A as one ASCII hex digit
-; 19    $8039    J_WOZ_RUNLINE - run the WozMon line at A (low) / X (high) (C=1 done, C=0 bad input)
+; 19    $8039    J_WOZ_RUNLINE - run the WozMon line at A (low) / X (high) (carry clear = line run, set = bad input)
 ; 20    $803C    J_KRUSADER    - start Krusader, the editor/assembler/disassembler
 ; 21    $803F    J_IHEX_LOAD   - load an Intel HEX stream from serial
 ; 22    $8042    J_IHEX_SAVE   - send memory as an Intel HEX stream (PTR_TX = start, A/X = end)

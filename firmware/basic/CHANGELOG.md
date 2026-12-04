@@ -5,6 +5,11 @@ All notable changes to this Simple6502 fork of
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.3]
+### Changed
+- `MONRDKEY`, `MONRDKEY2` (`extra.s`) and the Ctrl-C check (`iscntc.s`) follow the BIOS carry convention, which changed in BIOS 0.17.0:
+  `BIOS_SERIAL_POLL` returns carry clear for a byte and carry set for none. Needs BIOS 0.17.0 or later.
+- `ref/simple6502_ref.bin` was rebuilt.
 ## [0.1.2]
 ### Changed
 - `LOAD` and `SAVE` (`loadsave.s`) use the BIOS Intel HEX routines (`BIOS_IHEX_LOAD`, `BIOS_IHEX_SAVE`) over the serial port, with no

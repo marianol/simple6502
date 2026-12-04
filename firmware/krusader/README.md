@@ -40,7 +40,7 @@ The files are the ones in the Krusader repository, except for these changes to t
 
 | Area | Address | Notes |
 |---|---|---|
-| Krusader | $CC00-$DBFF | 4 KB just below BASIC ($DC00). Entry point $CC00. Full: 5 bytes are free. |
+| Krusader | $CC00-$DBFF | 4 KB just below BASIC ($DC00). Entry point $CC00. Full: 3 bytes are free. |
 | Assembled code | $0300 | Where the BIOS user programs go. |
 | Source | $2000 up | |
 | Local symbols | $7B00-$7BFF | |
@@ -82,7 +82,7 @@ The sample programs in the manual call `JSR $FFEF`. Here call `BIOS_SERIAL_OUT` 
 | Krusader | Provided by |
 |---|---|
 | `OUTCH` | `BIOS_SERIAL_OUT` ($8006). |
-| `GETKEY` | `BIOS_SERIAL_POLL` ($8015), plus the conversions above. |
+| `GETKEY` | `BIOS_SERIAL_POLL` ($8015), plus the conversions above. The BIOS sets the carry when there is no key and Krusader wants it clear, so `GETKEY` inverts it. |
 | `OUTHEX` (`W_PRBYTE`) | `BIOS_SERIAL_HEX` ($800F), as WozMon's `PRBYTE`. |
 | `PRHEX` (`W_PRHEX`) | `BIOS_SERIAL_NIBBLE` ($8036). |
 | `MONTOR` | `BIOS_MONITOR` ($8003). |

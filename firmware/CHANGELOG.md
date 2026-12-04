@@ -5,6 +5,23 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0]
+### Changed
+- **The carry convention**, stated in the manual, `bios_jumptable.inc` and `bios_header.s`: the routines use the carry like the Apple II ROM, ProDOS and
+  the Commodore KERNAL. Carry set (`SEC`, `BCS`) is an error, a failure or a done / end / nothing there condition. Carry clear (`CLC`, `BCC`) is success
+  or normal continuation. A routine that cannot fail leaves the carry undefined.
+- This changes three routines (the VIA routines and `BIOS_IHEX_LOAD` already followed it). **Programs that call them need the branch flipped:**
+  - `BIOS_SERIAL_IN` and `BIOS_SERIAL_POLL`: carry is now clear when a byte arrived and set when there is none (it was the other way round).
+  - `BIOS_WOZ_RUNLINE`: carry is now clear when the line was run and set for bad input (it was the other way round).
+  The callers in this repository are changed: BASIC (`MONRDKEY`, `MONRDKEY2` and the Ctrl-C check `ISCNTC`), Krusader (`GETKEY`, which still returns
+  C=1 for a key to Krusader), and WozMon's loop.
+- The monitor `L` command, and so `BIOS_WOZ_RUNLINE` with an `L`, passes the carry of the load on: it is set for a checksum error. The `R` and `S` commands
+  return carry clear (the carry the program of an `R` leaves is not passed on). The monitor shows a `?` after an `L` with a checksum error.
+- `BIOS_IHEX_SAVE` returns carry clear.
+- Krusader's region has 3 bytes free (it was 5).
+### Tested
+- The serial tests (76 now) check the carry of every routine that sets it, in both directions, against the convention, and BASIC's Ctrl-C and
+  Krusader's keyboard through the flipped routines. 10 of them fail against the 0.16.0 ROM.
 ## [0.16.0]
 ### Added
 - `BIOS_SERIAL_WAIT` ($8045, slot 23): wait for a byte from serial, no echo (a blocking read). A = the byte, X and Y preserved.

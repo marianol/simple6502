@@ -52,11 +52,11 @@ equate there too or the build fails.
 | $8000 | `BIOS_COLD_START` | Cold start / reset                              |
 | $8003 | `BIOS_MONITOR`    | Enter WozMon                                     |
 | $8006 | `BIOS_SERIAL_OUT` | Transmit A over serial                          |
-| $8009 | `BIOS_SERIAL_IN`  | Receive a byte (carry set if data in A)         |
+| $8009 | `BIOS_SERIAL_IN`  | Receive a byte (carry clear = byte in A, set = none) |
 | $800C | `BIOS_SERIAL_STR` | Transmit null-terminated string at `PTR_TX`     |
 | $800F | `BIOS_SERIAL_HEX` | Transmit A as two ASCII hex digits              |
 | $8012 | `BIOS_OUT_CRLF`   | Transmit CR + LF                                |
-| $8015 | `BIOS_SERIAL_POLL` | Receive a byte, no echo (carry set if data in A) |
+| $8015 | `BIOS_SERIAL_POLL` | Receive a byte, no echo (carry clear = byte in A, set = none) |
 | $8018 | `BIOS_BASIC_COLD` | Cold start MS BASIC (new program, memory cleared) |
 | $801B | `BIOS_BASIC_WARM` | Warm start MS BASIC (keeps the program and variables) |
 | $801E | `BIOS_LOAD`       | Reserved for the SD card LOAD (stub for now, just `RTS`, do not call) |
@@ -68,7 +68,7 @@ equate there too or the build fails.
 | $8030 | `BIOS_VIA_WRITE`   | Write port (X = VIA index, Y = port 0/1, A = data)   |
 | $8033 | `BIOS_SERIAL_GETLINE` | Read a line into `IN_BUF`, null-terminated (A = `GETLINE_*` flags, 0 = defaults, X = prompt character), returns Y = length (0..127) |
 | $8036 | `BIOS_SERIAL_NIBBLE` | Transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved) |
-| $8039 | `BIOS_WOZ_RUNLINE` | Run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE. C=1 line run, C=0 bad input. A, X, Y not preserved |
+| $8039 | `BIOS_WOZ_RUNLINE` | Run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE. Carry clear = line run, set = bad input. A, X, Y not preserved |
 | $803C | `BIOS_KRUSADER` | Start Krusader, the editor / assembler / disassembler. Does not return |
 | $803F | `BIOS_IHEX_LOAD` | Load an Intel HEX stream from serial into memory (the monitor `L` command). Carry clear = OK, set = checksum error |
 | $8042 | `BIOS_IHEX_SAVE` | Send memory as an Intel HEX stream (the monitor `S` command): `BIOS_PTR_TX` = first address, A (low) / X (high) = last address, inclusive |
@@ -83,6 +83,22 @@ equate there too or the build fails.
 
 ## Calling conventions and routine reference
 
+### The carry convention
+
+**Routines use the carry flag the way the Apple II ROM, ProDOS and the Commodore KERNAL do: Carry = 1 (set, `SEC`, test with `BCS`) means an
+error, a failure, or a "done / end / nothing there" condition, and Carry = 0 (clear, `CLC`, test with `BCC`) means success or normal continuation.**
+
+So after a call, `BCS` is the error path and `BCC` the normal one. Where a routine has nothing that can fail it says that the carry is not
+defined. In this BIOS:
+
+| Carry set (1) | Carry clear (0) |
+|---|---|
+| `BIOS_SERIAL_IN`, `BIOS_SERIAL_POLL`: no byte arrived | a byte arrived, it is in A |
+| `BIOS_VIA_*`: failed (no such VIA, VIA not found, bad port) | done |
+| `BIOS_IHEX_LOAD`: checksum error | loaded |
+| `BIOS_WOZ_RUNLINE`: bad input, or an `L` command with a checksum error | the line was run |
+| `BIOS_IHEX_SAVE`: never | always (it cannot fail) |
+
 ### Rules for every routine
 
 - Call with `JSR`. The jump table entries are `JMP`s, so the routine returns straight to you. The ones that do not return say so.
@@ -90,8 +106,8 @@ equate there too or the build fails.
 - **Interrupts** stay enabled. The 10 ms timer interrupt can happen inside any routine, and it needs 6 more bytes of stack (3 for the
   interrupt, 3 for the registers it saves). It keeps A, X and Y. The I flag is never changed, except for a few cycles inside `BIOS_GET_TOCKS`,
   which gives it back as you had it.
-- **Flags:** a routine returns a result in carry only where the table says so. Every other flag (N, Z, V, C, and D and I as above) is **not
-  defined** on return, do not test them. The BIOS never sets D.
+- **Flags:** the carry follows the convention above where the table has an entry for it. Every other flag (N, Z, V, and the carry where the table
+  has no entry, and D and I as above) is **not defined** on return, do not test them. The BIOS never sets D.
 - **Registers:** A, X and Y are preserved only where the table says so. Everything else may change.
 - **Stack:** the bytes used below the return address, measured in the tests, at their worst. It does not include the interrupt.
 - **Zero page:** the routines use the BIOS zero page. Some of it is **state** that the BIOS keeps between calls (`TOCKS`, `RAM_SIZE`, `BASIC_STARTED`,
@@ -107,23 +123,23 @@ equate there too or the build fails.
 | `BIOS_COLD_START` | | | | | | Does not return. Resets the machine: POST, the BIOS variables, the serial port, then WozMon. |
 | `BIOS_MONITOR` | | | | | | Does not return. Enters WozMon. |
 | `BIOS_SERIAL_OUT` | A = character | | A, X, Y | | 1 | Waits until the transmitter is ready. |
-| `BIOS_SERIAL_IN` | | A = byte if carry set | X, Y | set = a byte arrived, A = it. Clear = none, A undefined | 3 | Does not wait. Echoes the byte. |
-| `BIOS_SERIAL_POLL` | | A = byte if carry set | X, Y | the same | 0 | Does not wait. No echo. |
+| `BIOS_SERIAL_IN` | | A = the byte | X, Y | **clear = a byte arrived**, A = it. **Set = none**, A undefined | 3 | Does not wait. Echoes the byte. |
+| `BIOS_SERIAL_POLL` | | A = the byte | X, Y | the same | 0 | Does not wait. No echo. |
 | `BIOS_SERIAL_WAIT` | | A = byte | X, Y | | 0 | Waits for a byte. No echo. |
 | `BIOS_SERIAL_STR` | `PTR_TX` = the string, null-terminated, up to 255 characters | | X, `PTR_TX` | | 3 | A and Y change. |
 | `BIOS_SERIAL_HEX` | A = byte | A = the second digit | X, Y | | 4 | Sends two hex digits. |
 | `BIOS_SERIAL_NIBBLE` | A = value, only the low 4 bits | A = the digit sent | X, Y | | 1 | Sends one hex digit, 0-9 and A-F. |
 | `BIOS_OUT_CRLF` | | | A, X, Y | | 4 | Sends CR and LF. |
 | `BIOS_SERIAL_GETLINE` | A = `GETLINE_*` flags (0 = defaults). X = prompt character if `GETLINE_PROMPT` | `IN_BUF` = the line, null-terminated. Y = its length (0-127) | X | | 6 | Waits for CR. Uses all of `IN_BUF` (128 bytes). A and Y change, A is not a result. |
-| `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **set = the line was run** (an `R`, `L` or `S` that ended counts). **Clear = bad input**, the rest of the line is ignored | 12 + the program for `R` | Uses `$24-$2D`. `X` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. Note that the meaning of the carry is the opposite of the VIA and Intel HEX routines. |
+| `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **clear = the line was run** (an `R` or `S` that ended counts, and an `L` that loaded). **Set = bad input**, the rest of the line is ignored, **or an `L` with a checksum error** | 12 + the program for `R` | Uses `$24-$2D`. `X` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. The carry the program of an `R` leaves is not passed on: it is clear. |
 | `BIOS_IHEX_LOAD` | the stream, typed on the terminal | | none | **clear = loaded** (after the EOF record). **Set = checksum error** | 5 | Waits for the EOF record. Prints `Paste Intel HEX..`, and `OK` or `CKSUM ERR`. After an error it discards what is still arriving until the line has been quiet for about 100 ms. The records before the error, and the data of that record, are in memory. `PTR_TX` changes. |
-| `BIOS_IHEX_SAVE` | `PTR_TX` = first address. A (low), X (high) = last address, inclusive | | none | undefined | 8 | `PTR_TX` changes. If the last address is below the first, only the EOF record is sent. |
+| `BIOS_IHEX_SAVE` | `PTR_TX` = first address. A (low), X (high) = last address, inclusive | | none | **clear** (it cannot fail) | 10 | `PTR_TX` changes. If the last address is below the first, only the EOF record is sent. |
 | `BIOS_GET_TOCKS` | | A = low, X = middle, Y = high byte of the 10 ms counter | | | 1 | Without a VIA the counter does not run and reads 0. I flag kept. |
 | `BIOS_VIA_CONFIG` | X = VIA index (0 = VIA1) | | A, X, Y | clear = found and initialized. Set = failed | 1 | |
 | `BIOS_VIA_SET_DDR` | X = VIA index, Y = port (0 = A, 1 = B), A = direction bits (1 = output) | | A, X, Y | clear = done. Set = failed: no such VIA, VIA not found, or port not 0 or 1 | 5 | A failed call does nothing. |
 | `BIOS_VIA_READ` | X = VIA index, Y = port | A = the value | X, Y | the same | 5 | |
 | `BIOS_VIA_WRITE` | X = VIA index, Y = port, A = the value | | A, X, Y | the same | 5 | |
-| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.16.0 is A=0, X=16, Y=0. |
+| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.17.0 is A=0, X=17, Y=0. |
 | `BIOS_BASIC_COLD` | | | | | | Does not return. MS BASIC cold start (new program, memory cleared). Sets `BASIC_STARTED`. |
 | `BIOS_BASIC_WARM` | | | | | | Does not return. Keeps the program and variables. Only after BASIC has been started and nothing overwrote its zero page (check `BASIC_STARTED`, the monitor `X` command does). |
 | `BIOS_KRUSADER` | | | | | | Does not return. Starts Krusader. |
@@ -137,7 +153,7 @@ The on board serial port is the 68B50 ACIA at IO_8 ($7F70), set to 8-N-1 at 2880
 | Routine | What it does |
 |---------|--------------|
 | `BIOS_SERIAL_OUT` | Waits for the transmitter to be empty and sends A. A, X and Y are preserved. |
-| `BIOS_SERIAL_IN` | Reads a byte if there is one and echoes it. Carry set = byte in A, clear = nothing received. |
+| `BIOS_SERIAL_IN` | Reads a byte if there is one and echoes it. Carry clear = byte in A, set = nothing received. |
 | `BIOS_SERIAL_POLL` | The same without the echo. For programs that poll the keyboard and echo on their own. |
 | `BIOS_SERIAL_STR` | Sends the null-terminated string at `PTR_TX` ($E7-$E8). Y is not preserved. |
 | `BIOS_SERIAL_HEX` | Sends A as two ASCII hex digits. |
@@ -273,8 +289,8 @@ expand BASIC or to build a command interpreter).
 - **Input:** A (low) and X (high) = the address of the line. The line must be null-terminated, in
   **upper case** and shorter than 255 characters. `BIOS_SERIAL_GETLINE` with `GETLINE_UPPER` makes such a
   line in `IN_BUF`.
-- **Output:** carry set = the line was run, to its end (an `R`, `L` or `S` command that ended counts too).
-  Carry clear = the line has something that is not a command or a hex number, and the rest of it is ignored.
+- **Output:** carry clear = the line was run, to its end (an `R` or `S` command that ended counts too, and an `L` that loaded).
+  Carry set = the line has something that is not a command or a hex number and the rest of it is ignored, or an `L` command ended with a checksum error.
 - A, X and Y are not preserved. It uses the WozMon zero page variables ($24-$2D, with `WOZ_LINE`, the
   address of the line, at $2C-$2D).
 - The `X` and `K` commands jump away and do not return.
@@ -284,7 +300,8 @@ expand BASIC or to build a command interpreter).
         jsr BIOS_SERIAL_GETLINE     ; read a line into IN_BUF
         lda #<IN_BUF
         ldx #>IN_BUF
-        jsr BIOS_WOZ_RUNLINE        ; run it, C=0 if it was not valid
+        jsr BIOS_WOZ_RUNLINE        ; run it
+        bcs not_valid               ; carry set: it was not valid
 ```
 
 ## Intel HEX routines

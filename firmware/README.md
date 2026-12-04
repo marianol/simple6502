@@ -31,6 +31,9 @@ Will come up with some other stuff with 32K I have space for goodies.
 
 ## Quick start
 
+The BIOS routines use the carry flag like the Apple II ROM, ProDOS and the Commodore KERNAL: carry set (`BCS`) is an error, failure or
+"nothing there", carry clear (`BCC`) is success. The manual has the details.
+
 Call the BIOS from your own programs through the jump table:
 
 ```asm
@@ -51,6 +54,6 @@ The BIOS talks 8-N-1 at 28800 bps.
 
 ## Status
 
-**Version 0.16.0** — tested in the simple6502 emulator and on board rev 1.6.
+**Version 0.17.0** — tested in the simple6502 emulator and on board rev 1.6.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.

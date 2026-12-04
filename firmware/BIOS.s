@@ -7,7 +7,7 @@
 .debuginfo +
 
 VERSION_MAJOR = 0               ; The version number. BIOS_VERSION returns these three numbers
-VERSION_MINOR = 16
+VERSION_MINOR = 17
 VERSION_PATCH = 0
 .define VERSION .sprintf("%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)   ; and the banner has the text
 
@@ -396,8 +396,8 @@ serial_out:
 ; serial_poll:
 ; Non-blocking, NON-echoing read of the ACIA. Checks whether a byte is
 ; waiting and returns immediately either way.
-; - Byte waiting: byte in A, Carry set
-; - Nothing waiting: Carry clear (A is undefined)
+; - Byte waiting: byte in A, Carry clear
+; - Nothing waiting: Carry set (A is undefined)
 ; - X, Y preserved
 ; Intended for programs that poll the keyboard (BASIC GET / Ctrl-C check,
 ; games, editors) and do their own echoing.
@@ -406,23 +406,23 @@ serial_poll:
   and #ACIA_RDRF    ; look at Bit 0 RX Data Register Full > High = Full
   beq @no_data      ; nothing in the RX Buffer
   lda ACIA_DATA     ; load the byte to A
-  sec               ; we have data set Carry
+  clc               ; we have data: carry clear, success
   rts
 @no_data:
-  clc               ; no data RX clear carry
+  sec               ; no data: carry set, like a time out
   rts
 
 ; serial_in: 
 ; Takes the byte received by that ACIA and returns it in A (accumulator)  
-; if a byte was received sets the Carry Flag, if not it clears it
+; if a byte was received clears the Carry Flag, if not it sets it
 ; Same as serial_poll, but echoes the received byte back to the terminal.
 ; - A holds the received byte on return
 ; - X, Y preserved
 serial_in:
   jsr serial_poll   ; non-blocking read, no echo
-  bcc @no_data      ; nothing received, carry already clear
+  bcs @no_data      ; nothing received, carry already set
   jsr serial_out    ; echo back (returns the byte in A)
-  sec               ; we have data set Carry
+  clc               ; we have data: carry clear
 @no_data:
   rts
 
@@ -616,14 +616,16 @@ cmd_dispatch:
   rts               ; not a command, back to WozMon hex parse (A,X intact)
 @run:
   jsr @run_sub      ; JSR so an RTS from the user program returns here
+  clc               ; the command ran: carry clear
   jmp WOZ_EXIT      ; then leave the command
 @run_sub:
   jmp (XAML)        ; run at the last XAM address
 @load:
-  jsr load_ihex
+  jsr load_ihex     ; carry: clear = loaded, set = checksum error. It is the result of the command
   jmp WOZ_EXIT
 @save:
   jsr save_ihex
+  clc               ; the command ran: carry clear
   jmp WOZ_EXIT
 @basic:
   ; BASIC resets the stack itself, so the return address of the JSR to cmd_dispatch can stay.
@@ -636,13 +638,13 @@ cmd_dispatch:
   jmp J_KRUSADER    ; Krusader resets the stack itself, like BASIC
 ; WOZ_EXIT:
 ; Ends an R, L or S command. cmd_dispatch was called from WOZ_RUNLINE, so drop its return
-; address and return to the caller of WOZ_RUNLINE with C=1 (the line was run). The monitor
-; reads the next line, and a program that called BIOS_WOZ_RUNLINE gets control back.
+; address and return to the caller of WOZ_RUNLINE with the carry of the command: clear, or
+; set for an L with a checksum error. The monitor reads the next line, and a program that called
+; BIOS_WOZ_RUNLINE gets control back.
 WOZ_EXIT:
   pla
   pla
-  sec
-  rts
+  rts               ; the carry is the result of the command
 
 ; ### Intel HEX Load/Save ###
 
@@ -739,7 +741,7 @@ discard_input:
   bra @wait
 
 ; bios_version: BIOS_VERSION
-; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.16.0 is A=0, X=16, Y=0).
+; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.17.0 is A=0, X=17, Y=0).
 bios_version:
   lda #VERSION_MAJOR
   ldx #VERSION_MINOR
@@ -748,7 +750,7 @@ bios_version:
 ; ihex_save_range: BIOS_IHEX_SAVE
 ; Public way to call save_ihex without WozMon's syntax.
 ;   PTR_TX = first address, A (low) / X (high) = last address, inclusive.
-; Overwrites A, X, Y.
+; Returns carry clear. Overwrites A, X, Y.
 ihex_save_range:
   sta L             ; end address low
   stx H             ; end address high
@@ -756,7 +758,9 @@ ihex_save_range:
   sta STL           ; start address
   lda PTR_TX_H
   sta STH
-  jmp save_ihex
+  jsr save_ihex
+  clc               ; it cannot fail: carry clear
+  rts
 ; save_ihex:
 ; Emit memory as an Intel HEX stream over the serial port.
 ; Range comes from WozMon's parsed block syntax: type "START.END" then "S".

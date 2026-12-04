@@ -76,7 +76,7 @@ KBRK:
 ; ---------------------------------------------------------------------------
 GETKEY:
         JSR BIOS_SERIAL_POLL
-        BCC @DONE               ; no character: C=0
+        BCS @NONE               ; the BIOS sets the carry when there is no character
         AND #$7F                ; 7-bit ASCII
         CMP #$7F                ; DEL?
         BNE @CASE
@@ -87,8 +87,10 @@ GETKEY:
         CMP #'z'+1
         BCS @KEY
         AND #$DF                ; lowercase to uppercase
-@KEY:   SEC
-@DONE:  RTS
+@KEY:   SEC                     ; Krusader wants C=1 for a key
+        RTS
+@NONE:  CLC                     ; and C=0 for none
+        RTS
 
 ; ---------------------------------------------------------------------------
 ; PCMD1, the shell S command: save the source as an Intel HEX stream on the serial port.
@@ -115,7 +117,7 @@ PCMD2:
 ; GETLINE: used by the shell ! command (and the mini-monitor): read one WozMon line, run it
 ; and return. The BIOS reads the line into IN_BUF (echo, BS and DEL, ESC restarts the line,
 ; a-z to A-Z) and WozMon's parser runs it. An empty line does nothing, so that is how to
-; cancel. Returns C=1 if the line ran, C=0 if it was not a command.
+; cancel. Returns C=0 if the line ran, C=1 if it was not a command (the BIOS convention, Krusader ignores it).
 ; ---------------------------------------------------------------------------
 GETLINE:
         LDA #GETLINE_UPPER

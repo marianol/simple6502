@@ -14,16 +14,19 @@
 ;     lda #'A'
 ;     jsr BIOS_SERIAL_OUT
 
+; CARRY CONVENTION: the routines use the carry like the Apple II ROM, ProDOS and the Commodore KERNAL. Carry = 1 (SEC, BCS) means an
+; error, a failure, or a done / end / nothing there condition. Carry = 0 (CLC, BCC) means success or normal continuation.
+; A routine that cannot fail leaves the carry undefined. See docs/BIOS_MANUAL.md.
 BIOS_JUMPTABLE = $8000              ; base address of the table
 
 BIOS_COLD_START     = BIOS_JUMPTABLE + 0*3   ; $8000 cold start / reset
 BIOS_MONITOR        = BIOS_JUMPTABLE + 1*3   ; $8003 enter WozMon
 BIOS_SERIAL_OUT     = BIOS_JUMPTABLE + 2*3   ; $8006 transmit A over serial
-BIOS_SERIAL_IN      = BIOS_JUMPTABLE + 3*3   ; $8009 receive byte (carry set if data in A)
+BIOS_SERIAL_IN      = BIOS_JUMPTABLE + 3*3   ; $8009 receive byte (carry clear = byte in A, set = none)
 BIOS_SERIAL_STR     = BIOS_JUMPTABLE + 4*3   ; $800C transmit null-terminated string @ PTR_TX
 BIOS_SERIAL_HEX     = BIOS_JUMPTABLE + 5*3   ; $800F transmit A as two ASCII hex digits
 BIOS_OUT_CRLF       = BIOS_JUMPTABLE + 6*3   ; $8012 transmit CR + LF
-BIOS_SERIAL_POLL    = BIOS_JUMPTABLE + 7*3   ; $8015 receive byte, no echo (carry set if data in A)
+BIOS_SERIAL_POLL    = BIOS_JUMPTABLE + 7*3   ; $8015 receive byte, no echo (carry clear = byte in A, set = none)
 BIOS_BASIC_COLD     = BIOS_JUMPTABLE + 8*3   ; $8018 cold start MS BASIC (new program, memory cleared)
 BIOS_BASIC_WARM     = BIOS_JUMPTABLE + 9*3   ; $801B warm start MS BASIC (keeps the program and variables)
 BIOS_LOAD           = BIOS_JUMPTABLE + 10*3  ; $801E reserved for the SD card LOAD (stub for now, just RTS)
@@ -44,7 +47,7 @@ GETLINE_NOECHO      = %10000000         ; bit 7: do not echo the typed character
 GETLINE_UPPER       = %01000000         ; bit 6: convert a-z to A-Z
 GETLINE_PROMPT      = %00100000         ; bit 5: print the character in X as a prompt at the start of every line
 BIOS_SERIAL_NIBBLE  = BIOS_JUMPTABLE + 18*3 ; $8036 transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved)
-BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE, < 255 chars. C=1 line run, C=0 bad input. A, X, Y not preserved. X and K commands do not return
+BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE, < 255 chars. Carry clear = line run, set = bad input (or an L command with a checksum error). A, X, Y not preserved. X and K commands do not return
 BIOS_KRUSADER       = BIOS_JUMPTABLE + 20*3 ; $803C start Krusader, the editor/assembler/disassembler (monitor command K)
 BIOS_IHEX_LOAD      = BIOS_JUMPTABLE + 21*3 ; $803F load an Intel HEX stream from serial into memory (the monitor L command). Prints OK or CKSUM ERR. Carry clear = OK, set = checksum error. A, X, Y not preserved
 BIOS_IHEX_SAVE      = BIOS_JUMPTABLE + 22*3 ; $8042 send memory as an Intel HEX stream (the monitor S command): BIOS_PTR_TX = first address, A (low) / X (high) = last address, inclusive. A, X, Y not preserved

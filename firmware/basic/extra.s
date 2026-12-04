@@ -1,7 +1,7 @@
 ; Simple6502 console input, built on BIOS_SERIAL_POLL (bios_jumptable.inc).
 ;
 ; BIOS_SERIAL_POLL is non-blocking and does not echo: it returns the byte in A
-; with carry set, or carry clear if nothing was received. X and Y are preserved.
+; with carry clear, or carry set if nothing was received. X and Y are preserved.
 .segment "EXTRA"
 
 ; MONRDKEY: blocking read with echo, used by GETLN (line input).
@@ -17,7 +17,7 @@
 MONRDKEY:
 @wait:
         jsr     BIOS_SERIAL_POLL
-        bcc     @wait
+        bcs     @wait           ; carry set: nothing received yet
         cmp     #$08            ; backspace
         beq     @backspace
         cmp     #$7F            ; DEL (sent by some terminals for backspace)
@@ -40,7 +40,7 @@ MONRDKEY:
 ; Returns the char in A, or 0 if no key is waiting.
 MONRDKEY2:
         jsr     BIOS_SERIAL_POLL
-        bcs     @got
+        bcc     @got            ; carry clear: a byte
         lda     #$00
 @got:
         rts
