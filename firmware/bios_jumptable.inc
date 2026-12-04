@@ -26,8 +26,8 @@ BIOS_OUT_CRLF       = BIOS_JUMPTABLE + 6*3   ; $8012 transmit CR + LF
 BIOS_SERIAL_POLL    = BIOS_JUMPTABLE + 7*3   ; $8015 receive byte, no echo (carry set if data in A)
 BIOS_BASIC_COLD     = BIOS_JUMPTABLE + 8*3   ; $8018 cold start MS BASIC (new program, memory cleared)
 BIOS_BASIC_WARM     = BIOS_JUMPTABLE + 9*3   ; $801B warm start MS BASIC (keeps the program and variables)
-BIOS_LOAD           = BIOS_JUMPTABLE + 10*3  ; $801E BASIC LOAD (stub for now, just RTS)
-BIOS_SAVE           = BIOS_JUMPTABLE + 11*3  ; $8021 BASIC SAVE (stub for now, just RTS)
+BIOS_LOAD           = BIOS_JUMPTABLE + 10*3  ; $801E reserved for the SD card LOAD (stub for now, just RTS)
+BIOS_SAVE           = BIOS_JUMPTABLE + 11*3  ; $8021 reserved for the SD card SAVE (stub for now, just RTS)
 BIOS_GET_TOCKS      = BIOS_JUMPTABLE + 12*3  ; $8024 read the TOCKS jiffy clock: A = low, X = middle, Y = high byte
 ; VIA port routines. The same convention in all four: X = VIA index (0 = VIA1), Y = port (0 = A, 1 = B).
 ; Returns:
@@ -46,7 +46,7 @@ GETLINE_PROMPT      = %00100000         ; bit 5: print the character in X as a p
 BIOS_SERIAL_NIBBLE  = BIOS_JUMPTABLE + 18*3 ; $8036 transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved)
 BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE, < 255 chars. C=1 line run, C=0 bad input. A, X, Y not preserved. X and K commands do not return
 BIOS_KRUSADER       = BIOS_JUMPTABLE + 20*3 ; $803C start Krusader, the editor/assembler/disassembler (monitor command K)
-BIOS_IHEX_LOAD      = BIOS_JUMPTABLE + 21*3 ; $803F load an Intel HEX stream from serial into memory (the monitor L command). Prints OK or CKSUM ERR. A, X, Y not preserved
+BIOS_IHEX_LOAD      = BIOS_JUMPTABLE + 21*3 ; $803F load an Intel HEX stream from serial into memory (the monitor L command). Prints OK or CKSUM ERR. Carry clear = OK, set = checksum error. A, X, Y not preserved
 BIOS_IHEX_SAVE      = BIOS_JUMPTABLE + 22*3 ; $8042 send memory as an Intel HEX stream (the monitor S command): BIOS_PTR_TX = first address, A (low) / X (high) = last address, inclusive. A, X, Y not preserved
 
 

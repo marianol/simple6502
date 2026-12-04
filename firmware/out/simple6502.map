@@ -3,11 +3,11 @@ Modules list:
 BIOS.o:
     ZEROPAGE          Offs=000000  Size=000026  Align=00001  Fill=0000
     HEADER            Offs=000000  Size=000045  Align=00001  Fill=0000
-    BIOS              Offs=000000  Size=000493  Align=00001  Fill=0000
+    BIOS              Offs=000000  Size=000495  Align=00001  Fill=0000
     WOZMON            Offs=000000  Size=0000D5  Align=00001  Fill=0000
     RESETVECTORS      Offs=000000  Size=000006  Align=00001  Fill=0000
 BASIC.o:
-    CODE              Offs=000000  Size=001CDC  Align=00001  Fill=0000
+    CODE              Offs=000000  Size=001D0E  Align=00001  Fill=0000
     ZEROPAGE          Offs=000026  Size=00009D  Align=00001  Fill=0000
     BASHEADER         Offs=000000  Size=000006  Align=00001  Fill=0000
     VECTORS           Offs=000000  Size=000088  Align=00001  Fill=0000
@@ -29,17 +29,17 @@ Name                   Start     End    Size  Align
 DUMMY                 000000  000046  000047  00001
 ZEROPAGE              000000  0000C2  0000C3  00001
 HEADER                008000  008044  000045  00001
-BIOS                  008045  0084D7  000493  00001
+BIOS                  008045  0084D9  000495  00001
 KRUSHEADER            00CC00  00CC02  000003  00001
 KRUSADER              00CC03  00DBFA  000FF8  00001
 BASHEADER             00DC00  00DC05  000006  00001
 VECTORS               00DC06  00DC8D  000088  00001
 KEYWORDS              00DC8E  00DD78  0000EB  00001
 ERROR                 00DD79  00DE68  0000F0  00001
-CODE                  00DE69  00FB44  001CDC  00001
-CHRGET                00FB45  00FB61  00001D  00001
-INIT                  00FB62  00FC58  0000F7  00001
-EXTRA                 00FC59  00FC8A  000032  00001
+CODE                  00DE69  00FB76  001D0E  00001
+CHRGET                00FB77  00FB93  00001D  00001
+INIT                  00FB94  00FC8A  0000F7  00001
+EXTRA                 00FC8B  00FCBC  000032  00001
 WOZMON                00FF00  00FFD4  0000D5  00001
 RESETVECTORS          00FFFA  00FFFF  000006  00001
 

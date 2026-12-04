@@ -20,8 +20,8 @@
 ;  7    $8015    J_SERIAL_POLL - receive a byte, no echo (carry set if data)
 ;  8    $8018    J_BASIC_COLD  - cold start MS BASIC (new program, memory cleared)
 ;  9    $801B    J_BASIC_WARM  - warm start MS BASIC (keeps the program and variables)
-; 10    $801E    J_LOAD        - BASIC LOAD (stub for now, just RTS)
-; 11    $8021    J_SAVE        - BASIC SAVE (stub for now, just RTS)
+; 10    $801E    J_LOAD        - reserved for the SD card LOAD (stub for now, just RTS)
+; 11    $8021    J_SAVE        - reserved for the SD card SAVE (stub for now, just RTS)
 ; 12    $8024    J_GET_TOCKS   - read the TOCKS jiffy clock (A = low, X = middle, Y = high)
 ; 13    $8027    J_VIA_CONFIG  - check VIA (X = VIA index), carry clear = found
 ; 14    $802A    J_VIA_SET_DDR - set DDR (X = VIA index, Y = port 0/1, A = DDR pattern)

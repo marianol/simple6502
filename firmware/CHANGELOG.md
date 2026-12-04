@@ -5,6 +5,18 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0]
+### Added
+- BASIC `LOAD` and `SAVE` work over the serial port as Intel HEX, using `BIOS_IHEX_LOAD` and `BIOS_IHEX_SAVE` (`basic/loadsave.s`).
+  They take no file name. `SAVE` sends the program text as Intel HEX, `LOAD` loads a pasted file, fixes the line links, clears the
+  variables and prints `READY.`. With a checksum error the program is cleared.
+### Changed
+- `BIOS_IHEX_LOAD` (`load_ihex`) returns carry clear after `OK` and carry set after `CKSUM ERR`. The monitor `L` command ignores it.
+- `BIOS_LOAD` and `BIOS_SAVE` are no longer called by BASIC. They stay reserved for the SD card, and they are still stubs.
+### Tested
+- In a 6502 simulator (py65) with a simulated ACIA: `SAVE`, `NEW`, `LOAD` of the captured stream, `LIST` and `RUN` give the same program and
+  results, an empty program, and a record with a bad checksum (`CKSUM ERR`, then the program is cleared and BASIC keeps working).
+  Not run on the board.
 ## [0.14.0]
 ### Added
 - Krusader, the editor, symbolic assembler, disassembler and debugger by Ken Wessen, is built into the ROM at

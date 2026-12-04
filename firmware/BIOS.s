@@ -6,7 +6,7 @@
 .setcpu "65C02"                 ; That's what we got
 .debuginfo +
 
-.define VERSION "0.14.0"        ; Define the version number
+.define VERSION "0.15.0"        ; Define the version number
 
 .include "defines_simple6502.s" ; Include HW Constants and Labels
 .include "zeropage.s"           ; Zero page map 
@@ -648,6 +648,7 @@ WOZ_EXIT:
 ; Each data record (type 00) is written at the 16-bit address carried in the
 ; record itself. A record checksum is verified; on mismatch the load aborts 
 ; with an error message. An EOF record (type 01) ends the load with "OK".
+; Returns carry clear when the load ended with the EOF record, carry set on a checksum error.
 ; Record: ':' LL AAAA TT <data...> CC   (all hex ASCII)
 ; Uses IHEX_* zero page scratch. Overwrites A, X, Y.
 load_ihex:
@@ -701,6 +702,7 @@ load_ihex:
   lda #>okMsg
   sta PTR_TX_H
   jsr serial_out_str
+  clc               ; loaded, carry clear
   rts
 @bad_checksum:
   lda #<errMsg
@@ -708,6 +710,7 @@ load_ihex:
   lda #>errMsg
   sta PTR_TX_H
   jsr serial_out_str
+  sec               ; checksum error, carry set (the records before it are in memory)
   rts
 
 ; ihex_save_range: BIOS_IHEX_SAVE
@@ -874,8 +877,8 @@ put_hex_byte:
 ; ### LOAD / SAVE for BASIC  ###
 
 ; bios_load, bios_save: (stubs)
-; The BASIC LOAD and SAVE statements call these through the jump table
-; (BIOS_LOAD, BIOS_SAVE). They are STUBS for now: they return without doing
+; Reserved for the SD card routines. The BASIC LOAD and SAVE statements do not call them now, they use
+; the Intel HEX routines (BIOS_IHEX_LOAD, BIOS_IHEX_SAVE). They are STUBS for now: they return without doing
 ; anything. They are meant for the SD card routines. What they take (file name
 ; and so on) is not defined yet, it will be documented here when they are written.
 ; They are not the monitor's L and S commands (load_ihex and save_ihex).

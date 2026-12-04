@@ -14,6 +14,7 @@ the monitor, and how to build and burn the ROM. The overview, the checklist and 
 - [VIA ports](#via-ports)
 - [Monitor (WozMon)](#monitor-wozmon)
 - [Intel HEX routines](#intel-hex-routines)
+- [BASIC LOAD and SAVE](#basic-load-and-save)
 - [BRK vector](#brk-vector)
 - [Krusader](#krusader)
 - [Zero page](#zero-page)
@@ -57,8 +58,8 @@ equate there too or the build fails.
 | $8015 | `BIOS_SERIAL_POLL` | Receive a byte, no echo (carry set if data in A) |
 | $8018 | `BIOS_BASIC_COLD` | Cold start MS BASIC (new program, memory cleared) |
 | $801B | `BIOS_BASIC_WARM` | Warm start MS BASIC (keeps the program and variables) |
-| $801E | `BIOS_LOAD`       | BASIC `LOAD` (stub for now, just `RTS`)         |
-| $8021 | `BIOS_SAVE`       | BASIC `SAVE` (stub for now, just `RTS`)         |
+| $801E | `BIOS_LOAD`       | Reserved for the SD card LOAD (stub for now, just `RTS`) |
+| $8021 | `BIOS_SAVE`       | Reserved for the SD card SAVE (stub for now, just `RTS`) |
 | $8024 | `BIOS_GET_TOCKS`  | Read the TOCKS jiffy clock: A = low, X = middle, Y = high |
 | $8027 | `BIOS_VIA_CONFIG`  | Check VIA (X = VIA index): carry clear = found       |
 | $802A | `BIOS_VIA_SET_DDR` | Set DDR (X = VIA index, Y = port 0/1, A = pattern)   |
@@ -68,7 +69,7 @@ equate there too or the build fails.
 | $8036 | `BIOS_SERIAL_NIBBLE` | Transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved) |
 | $8039 | `BIOS_WOZ_RUNLINE` | Run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE. C=1 line run, C=0 bad input. A, X, Y not preserved |
 | $803C | `BIOS_KRUSADER` | Start Krusader, the editor / assembler / disassembler. Does not return |
-| $803F | `BIOS_IHEX_LOAD` | Load an Intel HEX stream from serial into memory (the monitor `L` command) |
+| $803F | `BIOS_IHEX_LOAD` | Load an Intel HEX stream from serial into memory (the monitor `L` command). Carry clear = OK, set = checksum error |
 | $8042 | `BIOS_IHEX_SAVE` | Send memory as an Intel HEX stream (the monitor `S` command): `BIOS_PTR_TX` = first address, A (low) / X (high) = last address, inclusive |
 
 ```asm
@@ -240,7 +241,8 @@ expand BASIC or to build a command interpreter).
 The monitor `L` and `S` commands are also in the jump table, so a program can load and save memory without the monitor's syntax.
 
 - `BIOS_IHEX_LOAD`: prints `Paste Intel HEX..`, loads the stream the terminal sends (each record goes to the address it carries) and prints `OK`
-  at the EOF record, or `CKSUM ERR` for a record with a bad checksum (its bytes are in memory by then). A, X and Y are not preserved.
+  at the EOF record, or `CKSUM ERR` for a record with a bad checksum (the bytes of the records before it, and of that one, are in memory by then).
+  Carry is clear after `OK` and set after `CKSUM ERR`. A, X and Y are not preserved.
 - `BIOS_IHEX_SAVE`: `BIOS_PTR_TX` ($E7-$E8) = the first address, A (low) and X (high) = the last address, inclusive. It sends 16-byte records
   and the EOF record. A, X and Y are not preserved.
 
@@ -253,6 +255,15 @@ The monitor `L` and `S` commands are also in the jump table, so a program can lo
         ldx #>$20FF
         jsr BIOS_IHEX_SAVE
 ```
+
+## BASIC LOAD and SAVE
+
+The BASIC `LOAD` and `SAVE` statements use these two routines, over the serial port, with no file name (there is no file on a serial port).
+`BIOS_LOAD` and `BIOS_SAVE` stay reserved for the SD card.
+
+- `SAVE` sends the program text (`TXTTAB` to `VARTAB`-1) as an Intel HEX stream. Capture what the terminal shows into a file.
+- `LOAD` loads a stream: type `LOAD` and paste the file. The records go to the addresses they carry, so a program goes back to where it was saved. BASIC then fixes the links of the lines, which finds the end of the program, clears the variables and prints `READY.`. With `CKSUM ERR` the program is cleared (NEW), because the records before the error are already in memory.
+- Load only what `SAVE` made: the fixing of the links does not check what it is given.
 
 ## BRK vector
 

@@ -5,6 +5,13 @@ All notable changes to this Simple6502 fork of
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.2]
+### Changed
+- `LOAD` and `SAVE` (`loadsave.s`) use the BIOS Intel HEX routines (`BIOS_IHEX_LOAD`, `BIOS_IHEX_SAVE`) over the serial port, with no
+  file name, instead of jumping to the stubs `BIOS_LOAD` and `BIOS_SAVE` (kept for the SD card). `SAVE` sends `TXTTAB` to `VARTAB`-1.
+  `LOAD` loads the records, fixes the line links (`LE33D`), sets `VARTAB`, clears the variables and goes to `RESTART`. A checksum error
+  clears the program (`SCRTCH`).
+- `ref/simple6502_ref.bin` was rebuilt for the new `LOAD` and `SAVE`.
 ## [0.1.1]
 
 ### Added
