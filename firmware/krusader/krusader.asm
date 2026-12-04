@@ -2439,8 +2439,19 @@ SPINC3: .byte $0A, $05, $05, $05, $05, $0C, $05, $05
 
 ; commands
 
-NUMCMD        = $0D
+; A platform can add up to two shell commands: platform.inc defines PLATFORM_CMDS (1 or 2), PLATFORM_CMD1 and
+; PLATFORM_CMD2 (the command letters), and rom.asm has the routines PCMD1 and PCMD2 (they end with RTS).
+.ifndef PLATFORM_CMDS
+PLATFORM_CMDS = 0
+.endif
+NUMCMD        = $0D+PLATFORM_CMDS
 CMDS:   .byte "NLXEMRDI!$AVP"
+.if PLATFORM_CMDS >= 1
+        .byte PLATFORM_CMD1
+.endif
+.if PLATFORM_CMDS >= 2
+        .byte PLATFORM_CMD2
+.endif
 
 N1            = NEW-1
 L1            = LIST-1
@@ -2469,6 +2480,12 @@ CMDH:   .byte >N1
         .byte >A1
         .byte >V1
         .byte >P1
+.if PLATFORM_CMDS >= 1
+        .byte >(PCMD1-1)
+.endif
+.if PLATFORM_CMDS >= 2
+        .byte >(PCMD2-1)
+.endif
 
 CMDL:   .byte <N1
         .byte <L1
@@ -2483,6 +2500,12 @@ CMDL:   .byte <N1
         .byte <A1
         .byte <V1
         .byte <P1
+.if PLATFORM_CMDS >= 1
+        .byte <(PCMD1-1)
+.endif
+.if PLATFORM_CMDS >= 2
+        .byte <(PCMD2-1)
+.endif
 
 ; Assembler directives - all entered with a leading '.'
 

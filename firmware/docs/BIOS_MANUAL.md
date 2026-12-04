@@ -13,6 +13,7 @@ the monitor, and how to build and burn the ROM. The overview, the checklist and 
 - [Machine configuration byte](#machine-configuration-byte)
 - [VIA ports](#via-ports)
 - [Monitor (WozMon)](#monitor-wozmon)
+- [Intel HEX routines](#intel-hex-routines)
 - [BRK vector](#brk-vector)
 - [Krusader](#krusader)
 - [Zero page](#zero-page)
@@ -67,6 +68,8 @@ equate there too or the build fails.
 | $8036 | `BIOS_SERIAL_NIBBLE` | Transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved) |
 | $8039 | `BIOS_WOZ_RUNLINE` | Run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE. C=1 line run, C=0 bad input. A, X, Y not preserved |
 | $803C | `BIOS_KRUSADER` | Start Krusader, the editor / assembler / disassembler. Does not return |
+| $803F | `BIOS_IHEX_LOAD` | Load an Intel HEX stream from serial into memory (the monitor `L` command) |
+| $8042 | `BIOS_IHEX_SAVE` | Send memory as an Intel HEX stream (the monitor `S` command): `BIOS_PTR_TX` = first address, A (low) / X (high) = last address, inclusive |
 
 ```asm
 .include "bios_jumptable.inc"
@@ -232,6 +235,25 @@ expand BASIC or to build a command interpreter).
         jsr BIOS_WOZ_RUNLINE        ; run it, C=0 if it was not valid
 ```
 
+## Intel HEX routines
+
+The monitor `L` and `S` commands are also in the jump table, so a program can load and save memory without the monitor's syntax.
+
+- `BIOS_IHEX_LOAD`: prints `Paste Intel HEX..`, loads the stream the terminal sends (each record goes to the address it carries) and prints `OK`
+  at the EOF record, or `CKSUM ERR` for a record with a bad checksum (its bytes are in memory by then). A, X and Y are not preserved.
+- `BIOS_IHEX_SAVE`: `BIOS_PTR_TX` ($E7-$E8) = the first address, A (low) and X (high) = the last address, inclusive. It sends 16-byte records
+  and the EOF record. A, X and Y are not preserved.
+
+```asm
+        lda #<$2000
+        sta BIOS_PTR_TX
+        lda #>$2000
+        sta BIOS_PTR_TX+1
+        lda #<$20FF         ; save $2000-$20FF
+        ldx #>$20FF
+        jsr BIOS_IHEX_SAVE
+```
+
 ## BRK vector
 
 A `BRK` instruction goes through `BIOS_BRK_VECTOR` ($EC-$ED in zero page, low byte first). The IRQ handler checks the B flag of the
@@ -256,8 +278,8 @@ with `BIOS_SERIAL_GETLINE` and `BIOS_WOZ_RUNLINE`. `$` goes back to WozMon.
 
 The first `K` after a reset starts it cold: the banner, and an empty source (it writes one byte, the $00 at $2000). Every other `K` is a warm start
 that writes nothing to memory, so you can go to WozMon or BASIC and come back to the same source and assembled code, or use `D` to disassemble
-anything in memory. The source is at $2000: `M` in Krusader prints its range, and the monitor `S` and `L` commands (through Krusader's `!`)
-save and load it as Intel HEX. Krusader overwrites some of BASIC's variables, so after it the `X` command cold starts BASIC.
+anything in memory. The source is at $2000: `M` in Krusader prints its range, and its `S` and `O` commands save it and load it back as
+Intel HEX. Krusader overwrites some of BASIC's variables, so after it the `X` command cold starts BASIC.
 Its memory map, zero page use and how it is built are in [krusader/README.md](../krusader/README.md).
 
 ## Zero page

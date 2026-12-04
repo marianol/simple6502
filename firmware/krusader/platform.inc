@@ -51,6 +51,14 @@ OUTCH         = BIOS_SERIAL_OUT
 SEND_LF       = 1               ; A terminal needs CR+LF
 
 ; ---------------------------------------------------------------------------
+; Extra shell commands, routines PCMD1 and PCMD2 in rom.asm:
+;   S  save the source as Intel HEX (BIOS_IHEX_SAVE)
+;   O  open (load) a source from Intel HEX (BIOS_IHEX_LOAD)
+; ---------------------------------------------------------------------------
+PLATFORM_CMDS = 2
+PLATFORM_CMD1 = 'S'
+PLATFORM_CMD2 = 'O'
+; ---------------------------------------------------------------------------
 ; Monitor. $ goes to WozMon. GETLINE (rom.asm) reads a line with BIOS_SERIAL_GETLINE and
 ; runs it with BIOS_WOZ_RUNLINE, for the ! command.
 ; ---------------------------------------------------------------------------

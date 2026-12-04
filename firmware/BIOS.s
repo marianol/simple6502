@@ -710,6 +710,18 @@ load_ihex:
   jsr serial_out_str
   rts
 
+; ihex_save_range: BIOS_IHEX_SAVE
+; Public way to call save_ihex without WozMon's syntax.
+;   PTR_TX = first address, A (low) / X (high) = last address, inclusive.
+; Overwrites A, X, Y.
+ihex_save_range:
+  sta L             ; end address low
+  stx H             ; end address high
+  lda PTR_TX
+  sta STL           ; start address
+  lda PTR_TX_H
+  sta STH
+  jmp save_ihex
 ; save_ihex:
 ; Emit memory as an Intel HEX stream over the serial port.
 ; Range comes from WozMon's parsed block syntax: type "START.END" then "S".

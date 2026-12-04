@@ -91,6 +91,27 @@ GETKEY:
 @DONE:  RTS
 
 ; ---------------------------------------------------------------------------
+; PCMD1, the shell S command: save the source as an Intel HEX stream on the serial port.
+; The source is at SRCSTH:SRCSTL ($2000) and ends with the $00 that TOEND finds, the same range
+; the M command shows. Capture what the terminal shows into a file.
+; ---------------------------------------------------------------------------
+PCMD1:
+        JSR TOEND               ; CURLNL,H = the end of the source
+        LDA SRCSTL
+        STA BIOS_PTR_TX         ; first address
+        LDA SRCSTH
+        STA BIOS_PTR_TX+1
+        LDA CURLNL              ; last address, inclusive
+        LDX CURLNH
+        JMP BIOS_IHEX_SAVE      ; returns to our caller
+; ---------------------------------------------------------------------------
+; PCMD2, the shell O command: open a source, load an Intel HEX stream from the serial port.
+; The records go to the addresses they carry, a source saved with S goes back to where it was.
+; The source is not checked: only load what S saved. L lists it and A assembles it.
+; ---------------------------------------------------------------------------
+PCMD2:
+        JMP BIOS_IHEX_LOAD      ; returns to our caller
+; ---------------------------------------------------------------------------
 ; GETLINE: used by the shell ! command (and the mini-monitor): read one WozMon line, run it
 ; and return. The BIOS reads the line into IN_BUF (echo, BS and DEL, ESC restarts the line,
 ; a-z to A-Z) and WozMon's parser runs it. An empty line does nothing, so that is how to

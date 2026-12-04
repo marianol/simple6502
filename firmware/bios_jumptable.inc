@@ -46,12 +46,16 @@ GETLINE_PROMPT      = %00100000         ; bit 5: print the character in X as a p
 BIOS_SERIAL_NIBBLE  = BIOS_JUMPTABLE + 18*3 ; $8036 transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved)
 BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE, < 255 chars. C=1 line run, C=0 bad input. A, X, Y not preserved. X and K commands do not return
 BIOS_KRUSADER       = BIOS_JUMPTABLE + 20*3 ; $803C start Krusader, the editor/assembler/disassembler (monitor command K)
+BIOS_IHEX_LOAD      = BIOS_JUMPTABLE + 21*3 ; $803F load an Intel HEX stream from serial into memory (the monitor L command). Prints OK or CKSUM ERR. A, X, Y not preserved
+BIOS_IHEX_SAVE      = BIOS_JUMPTABLE + 22*3 ; $8042 send memory as an Intel HEX stream (the monitor S command): BIOS_PTR_TX = first address, A (low) / X (high) = last address, inclusive. A, X, Y not preserved
 
 
 
 ; Machine configuration byte, in zero page. One bit per peripheral: the BIOS sets it when it has
 ; found and initialized the peripheral. 
 BIOS_MACHINE_CONFIG = $EA
+; PTR_TX, in zero page: the string pointer of BIOS_SERIAL_STR (low byte first), and the start address of BIOS_IHEX_SAVE.
+BIOS_PTR_TX         = $E7
 ; BASIC_STARTED, in zero page: non-zero once BASIC has been cold started. A program that overwrites the BASIC
 ; variables (Krusader does) must clear it, so that the monitor X command cold starts BASIC.
 BIOS_BASIC_STARTED  = $E9
