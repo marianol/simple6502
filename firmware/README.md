@@ -14,7 +14,7 @@ This is a BIOS for the simple6502 SBC.
 - [ ] SPI Interface with VIA (in IO Card)
 - [ ] SD Card using SPI
 - [x] VIA helper routines to interface with a 6522 for I/O
-- [ ] Add an assembler/dissasembler. Krusader looks like a good option
+- [x] Assembler/disassembler/debugger: Krusader, in the ROM ([krusader/](krusader/README.md)). From WozMon type `K`.
 - [ ] A DOS/CPM like interface to interact with SD card and run utilities in ROM
 
 Will come up with some other stuff with 32K I have space for goodies.
@@ -26,7 +26,7 @@ Will come up with some other stuff with 32K I have space for goodies.
 - [docs/ZEROPAGE_MAP.md](docs/ZEROPAGE_MAP.md): the zero page map, with the BASIC variables.
 - [docs/SPI Communication.md](docs/SPI%20Communication.md): SPI notes.
 - [CHANGELOG.md](CHANGELOG.md): the version history.
-- [basic/](basic/README.md): MS BASIC. [userprog/](userprog/README.md): programs that run from RAM. [test/](test/README.md): the BIOS tests.
+- [basic/](basic/README.md): MS BASIC. [krusader/](krusader/README.md): Krusader. [userprog/](userprog/README.md): programs that run from RAM. [test/](test/README.md): the BIOS tests.
 
 ## Quick start
 
@@ -38,7 +38,7 @@ Call the BIOS from your own programs through the jump table:
         jsr BIOS_SERIAL_OUT
 ```
 
-Build the full 32K ROM (BIOS + WozMon + BASIC) and burn it:
+Build the full 32K ROM (BIOS + WozMon + BASIC + Krusader) and burn it:
 
 ```sh
 ./make_rom.sh                  # build the full ROM, out/simple6502.bin
@@ -50,6 +50,6 @@ The BIOS talks 8-N-1 at 28800 bps.
 
 ## Status
 
-**Version 0.13.0** — tested in the simple6502 emulator and on board rev 1.6.
+**Version 0.14.0** — tested in the simple6502 emulator and on board rev 1.6.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.

@@ -13,6 +13,8 @@ the monitor, and how to build and burn the ROM. The overview, the checklist and 
 - [Machine configuration byte](#machine-configuration-byte)
 - [VIA ports](#via-ports)
 - [Monitor (WozMon)](#monitor-wozmon)
+- [BRK vector](#brk-vector)
+- [Krusader](#krusader)
 - [Zero page](#zero-page)
 - [Building and burning](#building-and-burning)
 - [Tests](#tests)
@@ -20,8 +22,9 @@ the monitor, and how to build and burn the ROM. The overview, the checklist and 
 ## ROM layout
 
 ```
-$8000-$DBFF  BIOS (jump table first)    $FF00-$FFF9  WozMon
-$DC00-$FEFF  MS BASIC                   $FFFA-$FFFF  vectors
+$8000-$CBFF  BIOS (jump table first)    $DC00-$FEFF  MS BASIC
+$CC00-$DBFF  Krusader                   $FF00-$FFF9  WozMon
+                                        $FFFA-$FFFF  vectors
 ```
 
 RAM is $0000-$7EFF. The WozMon and `serial_getline` input buffer, `IN_BUF`, is at $0200-$027F. Its address
@@ -63,6 +66,7 @@ equate there too or the build fails.
 | $8033 | `BIOS_SERIAL_GETLINE` | Read a line into `IN_BUF`, null-terminated (A = `GETLINE_*` flags, 0 = defaults, X = prompt character), returns Y = length (0..127) |
 | $8036 | `BIOS_SERIAL_NIBBLE` | Transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved) |
 | $8039 | `BIOS_WOZ_RUNLINE` | Run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE. C=1 line run, C=0 bad input. A, X, Y not preserved |
+| $803C | `BIOS_KRUSADER` | Start Krusader, the editor / assembler / disassembler. Does not return |
 
 ```asm
 .include "bios_jumptable.inc"
@@ -204,6 +208,7 @@ other code. In addition to WozMon's examine/store syntax:
 - `S` - save a memory range as an Intel HEX stream. Use WozMon's block syntax to
   set the range first, e.g. `0300.0314 S` dumps $0300 through $0314 inclusive as
   16-byte data records followed by an EOF record.
+- `K` - start Krusader (see [Krusader](#krusader)). It does not come back, `$` in Krusader returns to the monitor.
 
 ### Running a monitor line from a program: `BIOS_WOZ_RUNLINE`
 
@@ -227,6 +232,30 @@ expand BASIC or to build a command interpreter).
         jsr BIOS_WOZ_RUNLINE        ; run it, C=0 if it was not valid
 ```
 
+## BRK vector
+
+A `BRK` instruction goes through `BIOS_BRK_VECTOR` ($EC-$ED in zero page, low byte first). The IRQ handler checks the B flag of the
+pushed status: for a `BRK` it gives A, X and Y back and does `JMP (BRK_VECTOR)`, so the handler is entered with the registers and
+the stack (P, PCL, PCH on top) exactly as they were at the `BRK`. A hardware interrupt (the 10 ms tick) takes the old path.
+
+The reset points the vector at an `RTI`, so a `BRK` returns to the byte after its padding byte until a program sets its own
+handler. A handler may do `RTI` to continue after the `BRK`. Krusader sets the vector to its own handler, to enter its debugger.
+
+```asm
+        lda #<my_brk
+        sta BIOS_BRK_VECTOR
+        lda #>my_brk
+        sta BIOS_BRK_VECTOR+1
+```
+
+## Krusader
+
+Krusader is an editor, symbolic assembler, disassembler and debugger (by Ken Wessen) in the ROM at $CC00-$DBFF. From WozMon type
+`K`, or call `BIOS_KRUSADER` ($803C). It uses the BIOS serial routines for the console, and the BIOS reads the lines for its `!` command
+with `BIOS_SERIAL_GETLINE` and `BIOS_WOZ_RUNLINE`. It starts with an empty program each time, `$` goes back to WozMon. Krusader
+overwrites the BASIC variables and the RAM where BASIC keeps its program, so after it the `X` command cold starts BASIC. Its source,
+memory map, zero page use and how it is built are in [krusader/README.md](../krusader/README.md).
+
 ## Zero page
 
 All zero page variables are declared in `zeropage.s` with `.res`, not as equates in
@@ -236,12 +265,12 @@ build. The full map, with the BASIC variables, is in [ZEROPAGE_MAP.md](ZEROPAGE_
 
 ## Building and burning
 
-### Building the full ROM (BIOS + BASIC)
+### Building the full ROM (BIOS + BASIC + Krusader)
 
-`make_rom.sh` assembles `BIOS.s` and `basic/msbasic.s` and links both with
+`make_rom.sh` assembles `BIOS.s`, `basic/msbasic.s` and `krusader/krusader.asm` and links the three with
 `simple6502.cfg` into one 32K image, `out/simple6502.bin` (with a `.lbl` label file
 and a `.map`). The same `simple6502.cfg` also links the BIOS alone (`make.sh`) and
-BASIC alone (`basic/make_simple6502.sh`).
+BASIC alone (`basic/make_simple6502.sh`) and Krusader alone (`krusader/make_simple6502.sh`).
 
 ### Burning the ROM
 

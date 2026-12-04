@@ -6,7 +6,7 @@
 .setcpu "65C02"                 ; That's what we got
 .debuginfo +
 
-.define VERSION "0.13.0"        ; Define the version number
+.define VERSION "0.14.0"        ; Define the version number
 
 .include "defines_simple6502.s" ; Include HW Constants and Labels
 .include "zeropage.s"           ; Zero page map 
