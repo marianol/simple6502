@@ -50,6 +50,8 @@ IO lines  $\overline{IO\textunderscore01}$ and $\overline{IO\textunderscore02}$ 
 I should have mapped some IO on Zero Page for ease of programming and fast IO, but that is left for another revision, since is too convoluted with gates and better suited for a PAL/GAL. 
 
 ### Address Space
+The ROM and RAM are broken down in the [BIOS manual](firmware/docs/BIOS_MANUAL.md#memory-map).
+
 
 - 0x0000 - 0x7EFF : RAM 32K - 256 bytes (31.75k)
 - 0x7F00 - 0x7F0F : IO_1 > SLOT 1

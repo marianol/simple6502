@@ -6,7 +6,7 @@ the monitor, and how to build and burn the ROM. The overview, the checklist and 
 
 ## Contents
 
-- [ROM layout](#rom-layout)
+- [Memory map](#memory-map)
 - [BIOS jump table (ABI)](#bios-jump-table-abi)
 - [Calling conventions and routine reference](#calling-conventions-and-routine-reference)
 - [Serial routines](#serial-routines)
@@ -22,16 +22,59 @@ the monitor, and how to build and burn the ROM. The overview, the checklist and 
 - [Building and burning](#building-and-burning)
 - [Tests](#tests)
 
-## ROM layout
+## Memory map
 
-```
-$8000-$CBFF  BIOS (jump table first)    $DC00-$FEFF  MS BASIC
-$CC00-$DBFF  Krusader                   $FF00-$FFF9  WozMon
-                                        $FFFA-$FFFF  vectors
-```
+The whole 64 KB address space, then what is in the ROM and how RAM is used. Only what is there, not byte by byte: the exact addresses of the
+BIOS routines are in the jump table below, and the zero page has its own map in [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
 
-RAM is $0000-$7EFF. The WozMon and `serial_getline` input buffer, `IN_BUF`, is at $0200-$027F. Its address
-is declared in `defines_simple6502.s`.
+### Address space
+
+| Address | Size | What |
+|---|---|---|
+| $0000-$00FF | 256 B | Zero page: variables of the BIOS, WozMon, BASIC and Krusader |
+| $0100-$01FF | 256 B | The 6502 stack |
+| $0200-$7EFF | 31.75 KB | RAM (see below) |
+| $7F00-$7F7F | 128 B | I/O: the serial port, the VIA and the expansion slots (see below) |
+| $7F80-$7FFF | 128 B | Not decoded |
+| $8000-$FFFF | 32 KB | ROM: BIOS, Krusader, MS BASIC and WozMon (see below) |
+
+### ROM
+
+| Address | Size | What |
+|---|---|---|
+| $8000-$804A | 75 B | **BIOS jump table**: the public entry points programs call, 25 `JMP`s of 3 bytes ($8000 is the cold start) |
+| $804B-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, monitor commands, interrupt handler. It uses about 1.3 KB of this, the rest is empty (filled with $00) and free for more BIOS |
+| $CC00-$DBFF | 4 KB | **Krusader**: editor, assembler, disassembler and debugger. Entry point at $CC00 (monitor command `K`) |
+| $DC00-$FEFF | about 9 KB | **MS BASIC**. Entry points at $DC00 (cold start) and $DC03 (warm start). A little free space at the end |
+| $FF00-$FFF9 | 250 B | **WozMon**, the monitor, with its prompt and commands |
+| $FFFA-$FFFF | 6 B | **Vectors**: NMI, RESET and IRQ/BRK |
+
+### RAM
+
+RAM is shared: the programs use different parts, and some use the same part at different times.
+
+| Address | What |
+|---|---|
+| $0200-$027F | **Line buffer** (`IN_BUF`, 128 bytes): where `BIOS_SERIAL_GETLINE` puts the line, and what WozMon and BASIC type into |
+| $0280-$02FF | Free |
+| $0300-up | **Your programs**: the place for programs loaded from RAM (`userprog/`), and where Krusader puts the code it assembles |
+| $0400-up | **BASIC**: the program starts at $0401 and grows up, then the variables. Strings are built from the top of RAM down |
+| $2000-up | **Krusader source**: the tokenized source of the program being edited (`S` saves it, `O` loads it) |
+| $7B00-$7EFC | **Krusader symbol tables** (the global symbols grow down from $7B00) |
+| top of RAM, $7EFF | RAM ends here. The BIOS tests the RAM at reset and keeps the top in `RAM_SIZE`, which BASIC uses as its memory size |
+
+BASIC and Krusader both use RAM from $0400 up, and a BASIC program over about 7.5 KB would overwrite the Krusader source at $2000. After a visit to
+Krusader, BASIC starts again with a cold start (the monitor `X` command does it), see [Krusader](#krusader).
+
+### I/O
+
+| Address | What |
+|---|---|
+| $7F00-$7F0F | `IO_1`: expansion slot 1 |
+| $7F10-$7F1F | `IO_2`: expansion slot 2 |
+| $7F20-$7F2F | `IO_3`: **VIA 1** (6522): the jiffy clock timer and the I/O ports (`BIOS_VIA_*`) |
+| $7F30-$7F6F | `IO_4` to `IO_7`: free, for expansion cards |
+| $7F70-$7F7F | `IO_8`: **ACIA** (MC68B50), the serial console |
 
 ## BIOS jump table (ABI)
 

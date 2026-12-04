@@ -22,8 +22,8 @@ Will come up with some other stuff with 32K I have space for goodies.
 
 ## Documentation
 
-- [docs/BIOS_MANUAL.md](docs/BIOS_MANUAL.md): the BIOS manual. The jump table, the serial, VIA and line input routines,
-  the monitor commands, the ROM layout, and how to build and burn the ROM.
+- [docs/BIOS_MANUAL.md](docs/BIOS_MANUAL.md): the BIOS manual. The memory map (ROM, RAM, I/O), the jump table, the routine reference,
+  the serial, VIA and line input routines, the monitor commands, and how to build and burn the ROM.
 - [docs/ZEROPAGE_MAP.md](docs/ZEROPAGE_MAP.md): the zero page map, with the BASIC variables.
 - [docs/SPI Communication.md](docs/SPI%20Communication.md): SPI notes.
 - [CHANGELOG.md](CHANGELOG.md): the version history.
