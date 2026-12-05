@@ -5,8 +5,8 @@ in the ROM next to the BIOS, WozMon and MS BASIC, and uses the BIOS for the cons
 run and debug 65C02 programs on the board with only a terminal.
 
 The original is **Ken's Rather Useless Symbolic Assembly Development Environment for the Replica 1**, by
-Ken Wessen, (c) 2009, from <http://school.anhb.uwa.edu.au/personalpages/kwessen/apple1/Krusader.htm>. The exact license
-of the original is unclear. The portable version in this folder is by Mariano Luna: it assembles with ca65 and has
+Ken Wessen, (c) 2009. The author's site is <https://thewessens.net/collection/apple1/Krusader.htm> and the source is in <https://github.com/st3fan/krusader>.
+The original states no license. The portable version in this folder is by Mariano Luna: it assembles with ca65 and has
 the platform dependent code split out. It was imported from <https://github.com/marianol/krusader> (the `portable/` folder,
 commit `6f60c90`), which has the original sources, the Apple 1 / Replica 1 platform and the porting notes. The manual of
 Krusader 1.3 (`krusader13.pdf`) is in that repository.
@@ -131,5 +131,5 @@ The BIOS tests (`../test/run_tests.sh`) pass. Not run on the board.
 
 ## License
 
-Krusader is (c) 2009 Ken Wessen, whose license is unclear. The changes to make it portable and the simple6502
+Krusader is (c) 2009 Ken Wessen, who states no license. The changes to make it portable and the simple6502
 platform files are by Mariano Luna.

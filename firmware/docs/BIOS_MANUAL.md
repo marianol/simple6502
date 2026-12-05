@@ -82,6 +82,16 @@ Like a C64 KERNAL, the BIOS exposes its routines through a fixed-address jump
 table at the start of ROM ($8000). Each entry is a 3-byte `JMP`, so external
 programs call stable addresses that do not change when the BIOS is rebuilt.
 
+The BIOS routines use the same convention for the carry flag as the Apple II ROM, ProDOS and the Commodore KERNAL: carry set (`BCS`) is an error, failure or "nothing there", carry clear (`BCC`) is success. The details of each routine are below.
+
+Call the BIOS from your own programs through the jump table:
+
+```asm
+.include "bios_jumptable.inc"
+        lda #'A'
+        jsr BIOS_SERIAL_OUT
+```
+
 The table is **append-only**: new routines are added at the end, existing slots
 never move. Include `bios_jumptable.inc` in your program and call the `BIOS_*`
 symbols instead of hardcoding addresses.

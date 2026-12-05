@@ -85,5 +85,6 @@ Exposed in the connector are:
 ## Licence
 
 Licenced under CERN Open Hardware licence CERN-OHL-S v2, see CERN-OHL-S-v2.txt
+That is the license of the hardware. The firmware has its own licenses (3-clause BSD for the BIOS, and the licenses of the code it includes), see the [License section of the firmware README](firmware/README.md#license).
 
 (c) 2023-2024 Mariano Luna. All rights reserved
