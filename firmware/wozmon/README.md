@@ -34,7 +34,7 @@ Three `JMP`s at the start of the `MONITOR` region ($FF00). They are fixed addres
 
 ## Memory
 
-The monitor itself is in $FF09-$FFCA of the `MONITOR` region ($FF00-$FFF9), with the entry points. The commands (`R`, `L`, `S`, `B`, `K`) and the
+The monitor itself is in $FF09-$FFCA of the `MONITOR` region ($FF00-$FFF9), with the entry points. The commands (`R`, `L`, `S`, `I`, `K`) and the
 banner do not fit there, they are in their own segment `WOZCMD`, which the linker puts in the BIOS area of the ROM, right after the BIOS code.
 
 Its variables (`XAML` to `MODE` and `WOZ_LINE`, $24-$2D) are in `../zeropage.s`, and they are volatile: the BIOS Intel HEX routines use the same
@@ -49,7 +49,7 @@ WozMon does not touch the hardware. It asks the BIOS for everything:
 | The line, with the prompt, the editing keys and upper case | `BIOS_SERIAL_GETLINE` |
 | To print a character, two hex digits, CR + LF, a string | `BIOS_SERIAL_OUT`, `BIOS_SERIAL_HEX`, `BIOS_OUT_CRLF`, `BIOS_SERIAL_STR` |
 | The `L` and `S` commands | `BIOS_IHEX_LOAD`, `BIOS_IHEX_SAVE` |
-| The `B` and `K` commands | `BIOS_BASIC_WARM`, `BIOS_BASIC_COLD` (and the `BIOS_BASIC_STARTED` flag), `BIOS_KRUSADER` |
+| The `I` and `K` commands | `BIOS_BASIC_WARM`, `BIOS_BASIC_COLD` (and the `BIOS_BASIC_STARTED` flag), `BIOS_KRUSADER` |
 
 ## Changes from the original
 
@@ -58,9 +58,8 @@ WozMon does not touch the hardware. It asks the BIOS for everything:
 - The parser runs a line from anywhere in memory (`BIOS_WOZ_RUNLINE`), so other programs can use the monitor syntax. It returns the result in the
   carry, like the BIOS routines do: clear = the line ran, set = bad input (the monitor shows a `?`).
 - 16 bytes per line in the examine, not 8.
-- The commands `R` (run), `L` (load Intel HEX), `S` (save Intel HEX), `B` (BASIC) and `K` (Krusader).
-  `B` is also a hex digit, so it is the command only on its own at the start of the line (`B`, or `B` and a space). `B000` examines the memory at $B000,
-  and so does `300:A9 B 60` store the byte $0B. To examine $000B type `0B`.
+- The commands `R` (run), `L` (load Intel HEX), `S` (save Intel HEX), `I` (the BASIC interpreter, it was `X`) and `K` (Krusader).
+  The command letters are not hex digits (A-F), so they never clash with an address: `B000` examines $B000.
 - The output goes through the BIOS routines, not the ACIA, so it waits for the transmitter and does not use a delay loop.
 
 ## Building

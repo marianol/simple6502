@@ -7,9 +7,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [0.18.0]
 ### Changed
-- **The monitor command that starts BASIC is `B` now, it was `X`.** `X` is not a command any more. `B` is also a hex digit, so it is the command only
-  when it is on its own at the start of the line: `B`, or `B` and a space. `B000` still examines $B000, `B.BF` and `B:12` are numbers, and `300:A9 B 60`
-  stores the byte $0B. To examine $000B, type `0B`. Everything that said the `X` command (the BASIC warm start flag, Krusader, the docs) says `B`.
+- **The monitor command that starts BASIC is `I` now (the interpreter), it was `X`.** `X` is not a command any more. The commands are `R`, `L`, `S`, `I`
+  and `K`: none of them is a hex digit (A-F), so a command never clashes with an address. Everything that said the `X` command (the BASIC warm start
+  flag, Krusader, the docs) says `I`.
 ## [0.17.1]
 ### Changed
 - **WozMon is a module of the ROM now**, like BASIC and Krusader: it is in its own folder, `wozmon/` (`wozmon.s`, `make_simple6502.sh`, `README.md`),

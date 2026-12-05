@@ -9,7 +9,7 @@ This is a BIOS for the simple6502 SBC.
 - [x] Memory Monitor: WozMon, why innovate? It has a `\` prompt and reads its lines with the BIOS line input.
 - [x] LOAD/SAVE over serial using Intel HEX (SD card support to come later)
 - [x] Public jump table (ABI) at $8000 so programs call the BIOS at fixed addresses.
-- [x] BASIC: MS Basic from 1976 to be period correct. As a bonus I will have Woz and Gates code in the same ROM. The source is in [basic/](basic/README.md) and builds into the ROM at $DC00. The jump table has its cold and warm start entries, from WozMon type `B` (or `8018 R`) to start it, and `MONITOR` in BASIC comes back to WozMon. 
+- [x] BASIC: MS Basic from 1976 to be period correct. As a bonus I will have Woz and Gates code in the same ROM. The source is in [basic/](basic/README.md) and builds into the ROM at $DC00. The jump table has its cold and warm start entries, from WozMon type `I` (or `8018 R`) to start it, and `MONITOR` in BASIC comes back to WozMon. 
 - [x] BASIC `LOAD` and `SAVE` over serial, as Intel HEX (`SAVE`, then paste the file after `LOAD`).
 - [ ] BASIC `LOAD` and `SAVE` to the SD card, with file names (`BIOS_LOAD` and `BIOS_SAVE` are reserved, they are stubs).
 - [ ] SPI Interface with VIA (in IO Card)

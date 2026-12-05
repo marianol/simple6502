@@ -47,7 +47,7 @@ GETLINE_NOECHO      = %10000000         ; bit 7: do not echo the typed character
 GETLINE_UPPER       = %01000000         ; bit 6: convert a-z to A-Z
 GETLINE_PROMPT      = %00100000         ; bit 5: print the character in X as a prompt at the start of every line
 BIOS_SERIAL_NIBBLE  = BIOS_JUMPTABLE + 18*3 ; $8036 transmit the low nibble of A as one ASCII hex digit (A = the digit on return, X and Y preserved)
-BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE, < 255 chars. Carry clear = line run, set = bad input (or an L command with a checksum error). A, X, Y not preserved. The B and K commands do not return
+BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE, < 255 chars. Carry clear = line run, set = bad input (or an L command with a checksum error). A, X, Y not preserved. The I and K commands do not return
 BIOS_KRUSADER       = BIOS_JUMPTABLE + 20*3 ; $803C start Krusader, the editor/assembler/disassembler (monitor command K)
 BIOS_IHEX_LOAD      = BIOS_JUMPTABLE + 21*3 ; $803F load an Intel HEX stream from serial into memory (the monitor L command). Prints OK or CKSUM ERR. Carry clear = OK, set = checksum error. A, X, Y not preserved
 BIOS_IHEX_SAVE      = BIOS_JUMPTABLE + 22*3 ; $8042 send memory as an Intel HEX stream (the monitor S command): BIOS_PTR_TX = first address, A (low) / X (high) = last address, inclusive. A, X, Y not preserved
@@ -62,7 +62,7 @@ BIOS_MACHINE_CONFIG = $EA
 ; PTR_TX, in zero page: the string pointer of BIOS_SERIAL_STR (low byte first), and the start address of BIOS_IHEX_SAVE.
 BIOS_PTR_TX         = $E7
 ; BASIC_STARTED, in zero page: non-zero once BASIC has been cold started. A program that overwrites the BASIC
-; variables (Krusader does) must clear it, so that the monitor B command cold starts BASIC.
+; variables (Krusader does) must clear it, so that the monitor I command cold starts BASIC.
 BIOS_BASIC_STARTED  = $E9
 ; The line buffer of serial_getline and WozMon (IN_BUF in defines_simple6502.s, 128 bytes).
 BIOS_IN_BUF         = $0200

@@ -10,7 +10,7 @@
 #   simple6502.lbl   label file for debugging
 #   simple6502.map   link map (segment list)
 #
-# BASIC is not started by the BIOS yet. From WozMon, type B (or DC00R) to start it, and K to
+# BASIC is not started by the BIOS yet. From WozMon, type I (or DC00R) to start it, and K to
 # start Krusader.
 
 set -o errexit

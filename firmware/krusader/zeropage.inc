@@ -10,7 +10,7 @@
 ; assembles or searches a table, so it does no harm between commands. The BIOS system variables
 ; ($E0-$ED: TOCKS, RAM_SIZE, the RX pointers, PTR_TX, BASIC_STARTED, MACHINE_CONFIG,
 ; GETLINE_FLAGS and the BRK vector) are never touched. BASIC's variables are overwritten, so the
-; entry point (KENTRY in rom.asm) clears BASIC_STARTED and the monitor B command cold starts BASIC.
+; entry point (KENTRY in rom.asm) clears BASIC_STARTED and the monitor I command cold starts BASIC.
 ;
 ; KRUSADER - An Editor/Assembler/Disassembler for the Replica 1
 ; 65C02 version 1.3 - 24 December, 2007
