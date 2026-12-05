@@ -9,7 +9,7 @@ WOZMON.o:
     ZEROPAGE          Offs=000026  Size=000026  Align=00001  Fill=0000
     WOZHEADER         Offs=000000  Size=000009  Align=00001  Fill=0000
     WOZMON            Offs=000000  Size=0000C2  Align=00001  Fill=0000
-    WOZCMD            Offs=000000  Size=000052  Align=00001  Fill=0000
+    WOZCMD            Offs=000000  Size=000065  Align=00001  Fill=0000
 BASIC.o:
     CODE              Offs=000000  Size=001D0E  Align=00001  Fill=0000
     ZEROPAGE          Offs=00004C  Size=00009D  Align=00001  Fill=0000
@@ -34,7 +34,7 @@ DUMMY                 000000  000046  000047  00001
 ZEROPAGE              000000  0000E8  0000E9  00001
 HEADER                008000  00804A  00004B  00001
 BIOS                  00804B  0084AE  000464  00001
-WOZCMD                0084AF  008500  000052  00001
+WOZCMD                0084AF  008513  000065  00001
 KRUSHEADER            00CC00  00CC02  000003  00001
 KRUSADER              00CC03  00DBFC  000FFA  00001
 BASHEADER             00DC00  00DC05  000006  00001

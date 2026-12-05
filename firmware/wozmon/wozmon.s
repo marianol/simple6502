@@ -13,7 +13,7 @@
 ; - updates to use standard ASCII (not Apple 1 bit 7 set)
 ; - input now case insensitive
 ; - the line is read by the BIOS (BIOS_SERIAL_GETLINE), and the parser can run a line from anywhere (BIOS_WOZ_RUNLINE)
-; - the commands R, L, S, X and K are in this file (they were in the BIOS)
+; - the commands R, L, S, B and K are in this file (they were in the BIOS). B starts BASIC (it was X)
 ; - the output goes through the BIOS routines (the serial out, the hex digits), not the ACIA
 ; - 16 bytes per line in the examine
 ;
@@ -77,7 +77,7 @@ WOZLINE:
 ; Returns C=0 when the line was run (an R or S command that ended also counts, and an L that
 ; loaded). C=1 when the line has something that is not a command or a hex number, the rest of
 ; the line is ignored, or when an L command ended with a checksum error. A, X, Y are not preserved.
-; It uses the WozMon zero page variables (XAML..MODE and WOZ_LINE). The X and K commands do not return.
+; It uses the WozMon zero page variables (XAML..MODE and WOZ_LINE). The B and K commands do not return.
 WOZ_RUNLINE:
                 STA     WOZ_LINE       ; Keep the address of the line
                 STX     WOZ_LINE+1
@@ -185,10 +185,10 @@ MOD8CHK:
 .segment "WOZCMD"
 ; ----------------------------------------------------------------------------
 ; COMMANDS: the single letter commands. Called with the current character of the line in A.
-; R (run), L (load Intel HEX), S (save Intel HEX), X (BASIC) and K (Krusader).
+; R (run), L (load Intel HEX), S (save Intel HEX), B (BASIC) and K (Krusader).
 ; If the character is none of these it returns with A and X unchanged, and WozMon continues with its
 ; hex parse. R, L and S end the line: WOZ_EXIT returns to the caller of WOZ_RUNLINE with the carry of
-; the command (clear, or set for an L with a checksum error). X and K do not return.
+; the command (clear, or set for an L with a checksum error). B and K do not return.
 ; The BIOS routines are called through the jump table, this file knows nothing else of the BIOS.
 ; ----------------------------------------------------------------------------
 COMMANDS:
@@ -198,8 +198,8 @@ COMMANDS:
                 BEQ     CMDLOAD
                 CMP     #'S'           ; save Intel HEX?
                 BEQ     CMDSAVE
-                CMP     #'X'           ; exit to BASIC?
-                BEQ     CMDBASIC
+                CMP     #'B'           ; BASIC?
+                BEQ     CMDB
                 CMP     #'K'           ; start Krusader?
                 BEQ     CMDKRUSADER
                 RTS                    ; not a command, back to the hex parse (A,X intact)
@@ -223,6 +223,18 @@ CMDSAVE:
 WOZ_EXIT:       PLA                    ; Ends an R, L or S command. COMMANDS was called from WOZ_RUNLINE, so drop its
                 PLA                    ; return address and return to the caller of WOZ_RUNLINE. The carry is the result
                 RTS                    ; of the command
+CMDB:                                  ; B is also a hex digit, so it is the command only on its own at the
+                CPY     #$00           ; start of the line: B, or B and a space. B000 and 300:A9 B 60 are numbers.
+                BNE     NOTB           ; not the first character of the line
+                INY                    ; look at the next character
+                LDA     (WOZ_LINE),Y
+                DEY                    ; (Y back, the Z flag of the DEY is not the one we want)
+                CMP     #$00           ; the end of the line?
+                BEQ     CMDBASIC
+                CMP     #' '           ; or a space?
+                BEQ     CMDBASIC
+NOTB:           LDA     #'B'           ; a number: not a command, A and X as they came
+                RTS
 CMDBASIC:
                 ; BASIC resets the stack itself, so the return address of the JSR to COMMANDS can stay.
                 LDA     BIOS_BASIC_STARTED ; has BASIC been started since reset?

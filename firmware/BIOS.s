@@ -7,8 +7,8 @@
 .debuginfo +
 
 VERSION_MAJOR = 0               ; The version number. BIOS_VERSION returns these three numbers
-VERSION_MINOR = 17
-VERSION_PATCH = 1
+VERSION_MINOR = 18
+VERSION_PATCH = 0
 .define VERSION .sprintf("%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)   ; and the banner has the text
 
 .include "defines_simple6502.s" ; Include HW Constants and Labels
@@ -683,7 +683,7 @@ discard_input:
   bra @wait
 
 ; bios_version: BIOS_VERSION
-; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.17.1 is A=0, X=17, Y=1).
+; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.18.0 is A=0, X=18, Y=0).
 bios_version:
   lda #VERSION_MAJOR
   ldx #VERSION_MINOR

@@ -63,7 +63,7 @@ the Krusader manual. Addresses use `$`: `R $300`. `$` goes back to WozMon. The s
 Krusader keeps its source at $2000 (tokenized, ended by a $00) and the assembled code at $0300, in RAM.
 
 - **The first `K` after a reset** is a cold start: it prints the banner and sets the byte at $2000 to $00 (an empty source). That is the only memory it writes. It also takes over the BRK vector, which is how Krusader knows it has been started.
-- **Every other `K`** is a warm start: no banner, and it writes nothing to memory (only Krusader's own zero page variables). Use `$` to go to WozMon, or `X` to BASIC from there, and `K` to come back. The source and the assembled code are still there, and `L` lists them. Use it as a disassembler (`D $addr`) on anything in memory, in any state, and it does not touch it.
+- **Every other `K`** is a warm start: no banner, and it writes nothing to memory (only Krusader's own zero page variables). Use `$` to go to WozMon, or `B` to BASIC from there, and `K` to come back. The source and the assembled code are still there, and `L` lists them. Use it as a disassembler (`D $addr`) on anything in memory, in any state, and it does not touch it.
 - `N` (new) empties the source. A reset makes the next `K` a cold start again.
 - **Save the source** with the `S` command: it sends the source as an Intel HEX stream on the serial port. Capture what the terminal shows into a file.
 - **Load it** with the `O` command (open): paste the HEX file into the terminal. The records go to the addresses they carry, so a source saved with `S` goes back to where it was. Then `L` lists it and `A` assembles it. Load only what `S` saved: the source is not checked, and a record with a bad checksum is reported (`CKSUM ERR`) after its bytes are already in memory.
@@ -99,7 +99,7 @@ at the same time. The IOBUF at $00 is also used by the POST fault beacon, which 
 asserts check that no Krusader variable is in $E0-$ED. The full map is in `../docs/ZEROPAGE_MAP.md`.
 
 Krusader overwrites BASIC's variables in $4A-$61, which include the jump vectors BASIC set up at its cold start, so a BASIC warm
-start after Krusader would crash. `KENTRY` clears `BASIC_STARTED`, so the monitor `X` command **cold starts** BASIC after
+start after Krusader would crash. `KENTRY` clears `BASIC_STARTED`, so the monitor `B` command **cold starts** BASIC after
 Krusader. The Krusader source is not affected by that: the BASIC cold start does not clear RAM.
 
 The `!` command runs WozMon's parser in the middle of a Krusader session. The parser uses $24-$2D, and Krusader
@@ -126,7 +126,7 @@ running a program that prints through `BIOS_SERIAL_OUT`, leaving to WozMon and t
 assembled code intact, `D` on code made in WozMon on the first `K` after a reset (only $2000 changed), saving the source as Intel HEX
 with `S`, wiping it with `N` and loading it back with `O`, `D` (hex through the BIOS routines), a `BRK` into the mini-monitor
 and `R` back to the shell, the mini-monitor `!` command (examine, an empty line, bad input), the shell `!` command, `$` to
-WozMon, `K` again, and `X` to BASIC after Krusader (a cold start). Without Krusader, a `BRK` in a program returns, as before.
+WozMon, `K` again, and `B` to BASIC after Krusader (a cold start). Without Krusader, a `BRK` in a program returns, as before.
 The BIOS tests (`../test/run_tests.sh`) pass. Not run on the board.
 
 ## License

@@ -140,7 +140,7 @@ PTR_TX_L:
 PTR_TX_H:
   .res 1
 BASIC_STARTED:          ; non-zero once BASIC has been cold started. The BIOS reset clears it and
-  .res 1                ; BASIC's cold start sets it. The monitor X command warm starts BASIC only
+  .res 1                ; BASIC's cold start sets it. The monitor B command warm starts BASIC only
                         ; if it is set, because a warm start needs what the cold start sets up.
 MACHINE_CONFIG:         ; One bit per peripheral, set when the BIOS found and initialized it. The BIOS
   .res 1                ; reset clears it. Programs may read it, the bits are BIOS_CFG_* in bios_jumptable.inc.

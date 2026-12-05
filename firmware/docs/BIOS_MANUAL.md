@@ -43,7 +43,7 @@ BIOS routines are in the jump table below, and the zero page has its own map in 
 | Address | Size | What |
 |---|---|---|
 | $8000-$804A | 75 B | **BIOS jump table**: the public entry points programs call, 25 `JMP`s of 3 bytes ($8000 is the cold start) |
-| $804B-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, interrupt handler, and the WozMon commands (`R`, `L`, `S`, `X`, `K`, which do not fit in WozMon's own space). It uses about 1.4 KB of this, the rest is empty (filled with $00) and free for more BIOS |
+| $804B-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, interrupt handler, and the WozMon commands (`R`, `L`, `S`, `B`, `K`, which do not fit in WozMon's own space). It uses about 1.4 KB of this, the rest is empty (filled with $00) and free for more BIOS |
 | $CC00-$DBFF | 4 KB | **Krusader**: editor, assembler, disassembler and debugger. Entry point at $CC00 (monitor command `K`) |
 | $DC00-$FEFF | about 9 KB | **MS BASIC**. Entry points at $DC00 (cold start) and $DC03 (warm start). A little free space at the end |
 | $FF00-$FFF9 | 250 B | **WozMon**, the monitor: its three entry points at $FF00 ([wozmon/](../wozmon/README.md)) |
@@ -64,7 +64,7 @@ RAM is shared: the programs use different parts, and some use the same part at d
 | top of RAM, $7EFF | RAM ends here. The BIOS tests the RAM at reset and keeps the top in `RAM_SIZE`, which BASIC uses as its memory size |
 
 BASIC and Krusader both use RAM from $0400 up, and a BASIC program over about 7.5 KB would overwrite the Krusader source at $2000. After a visit to
-Krusader, BASIC starts again with a cold start (the monitor `X` command does it), see [Krusader](#krusader).
+Krusader, BASIC starts again with a cold start (the monitor `B` command does it), see [Krusader](#krusader).
 
 ### I/O
 
@@ -184,7 +184,7 @@ defined. In this BIOS:
 | `BIOS_SERIAL_NIBBLE` | A = value, only the low 4 bits | A = the digit sent | X, Y | | 1 | Sends one hex digit, 0-9 and A-F. |
 | `BIOS_OUT_CRLF` | | | A, X, Y | | 4 | Sends CR and LF. |
 | `BIOS_SERIAL_GETLINE` | A = `GETLINE_*` flags (0 = defaults). X = prompt character if `GETLINE_PROMPT` | `IN_BUF` = the line, null-terminated. Y = its length (0-127) | X | | 6 | Waits for CR. Uses all of `IN_BUF` (128 bytes). A and Y change, A is not a result. |
-| `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **clear = the line was run** (an `R` or `S` that ended counts, and an `L` that loaded). **Set = bad input**, the rest of the line is ignored, **or an `L` with a checksum error** | 14 + the program for `R` | Uses `$24-$2D`. `X` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. The carry the program of an `R` leaves is not passed on: it is clear. |
+| `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **clear = the line was run** (an `R` or `S` that ended counts, and an `L` that loaded). **Set = bad input**, the rest of the line is ignored, **or an `L` with a checksum error** | 14 + the program for `R` | Uses `$24-$2D`. `B` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. The carry the program of an `R` leaves is not passed on: it is clear. |
 | `BIOS_IHEX_LOAD` | the stream, typed on the terminal | | none | **clear = loaded** (after the EOF record). **Set = checksum error** | 5 | Waits for the EOF record. Prints `Paste Intel HEX..`, and `OK` or `CKSUM ERR`. After an error it discards what is still arriving until the line has been quiet for about 100 ms. The records before the error, and the data of that record, are in memory. `PTR_TX` changes. |
 | `BIOS_IHEX_SAVE` | `PTR_TX` = first address. A (low), X (high) = last address, inclusive | | none | **clear** (it cannot fail) | 10 | `PTR_TX` changes. If the last address is below the first, only the EOF record is sent. |
 | `BIOS_GET_TOCKS` | | A = low, X = middle, Y = high byte of the 10 ms counter | | | 1 | Without a VIA the counter does not run and reads 0. I flag kept. |
@@ -192,9 +192,9 @@ defined. In this BIOS:
 | `BIOS_VIA_SET_DDR` | X = VIA index, Y = port (0 = A, 1 = B), A = direction bits (1 = output) | | A, X, Y | clear = done. Set = failed: no such VIA, VIA not found, or port not 0 or 1 | 5 | A failed call does nothing. |
 | `BIOS_VIA_READ` | X = VIA index, Y = port | A = the value | X, Y | the same | 5 | |
 | `BIOS_VIA_WRITE` | X = VIA index, Y = port, A = the value | | A, X, Y | the same | 5 | |
-| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.17.1 is A=0, X=17, Y=1. |
+| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.18.0 is A=0, X=18, Y=0. |
 | `BIOS_BASIC_COLD` | | | | | | Does not return. MS BASIC cold start (new program, memory cleared). Sets `BASIC_STARTED`. |
-| `BIOS_BASIC_WARM` | | | | | | Does not return. Keeps the program and variables. Only after BASIC has been started and nothing overwrote its zero page (check `BASIC_STARTED`, the monitor `X` command does). |
+| `BIOS_BASIC_WARM` | | | | | | Does not return. Keeps the program and variables. Only after BASIC has been started and nothing overwrote its zero page (check `BASIC_STARTED`, the monitor `B` command does). |
 | `BIOS_KRUSADER` | | | | | | Does not return. Starts Krusader. |
 | `BIOS_LOAD`, `BIOS_SAVE` | | | all | | 0 | **Reserved for the SD card, do not call.** They are stubs: they return at once and do nothing. What they will take is not defined. |
 
@@ -321,10 +321,11 @@ The single-letter commands are in the WozMon module ([wozmon/](../wozmon/README.
 `L` and `S` commands are `BIOS_IHEX_LOAD` and `BIOS_IHEX_SAVE`). In addition to WozMon's examine/store syntax:
 
 - `R` - run the program at the last examined address (returns to the monitor on `RTS`).
-- `X` - exit to BASIC, like the PET monitor. It warm starts BASIC (`READY.`, the program and
+- `B` - BASIC. It warm starts BASIC (`READY.`, the program and
   variables are kept). If BASIC has not been started since reset it cold starts it instead,
   because a warm start needs what the cold start sets up. The BASIC `MONITOR` statement
-  comes back here. Needs the full ROM (`make_rom.sh`).
+  comes back here. Needs the full ROM (`make_rom.sh`). `B` is also a hex digit, so it is the command only on its own at the start of the
+  line (`B`, or `B` and a space): `B000` examines $B000 and `300:A9 B 60` stores the byte $0B. To examine $000B type `0B`.
 - `L` - load an Intel HEX stream from the serial terminal. Each record is stored at
   the address carried in the record itself.
   Each record's checksum is verified; a bad record aborts with `CKSUM ERR`.
@@ -346,7 +347,7 @@ expand BASIC or to build a command interpreter).
   Carry set = the line has something that is not a command or a hex number and the rest of it is ignored, or an `L` command ended with a checksum error.
 - A, X and Y are not preserved. It uses the WozMon zero page variables ($24-$2D, with `WOZ_LINE`, the
   address of the line, at $2C-$2D).
-- The `X` and `K` commands jump away and do not return.
+- The `B` and `K` commands jump away and do not return.
 
 ```asm
         lda #GETLINE_UPPER
@@ -411,7 +412,7 @@ with `BIOS_SERIAL_GETLINE` and `BIOS_WOZ_RUNLINE`. `$` goes back to WozMon.
 The first `K` after a reset starts it cold: the banner, and an empty source (it writes one byte, the $00 at $2000). Every other `K` is a warm start
 that writes nothing to memory, so you can go to WozMon or BASIC and come back to the same source and assembled code, or use `D` to disassemble
 anything in memory. The source is at $2000: `M` in Krusader prints its range, and its `S` and `O` commands save it and load it back as
-Intel HEX. Krusader overwrites some of BASIC's variables, so after it the `X` command cold starts BASIC.
+Intel HEX. Krusader overwrites some of BASIC's variables, so after it the `B` command cold starts BASIC.
 Its memory map, zero page use and how it is built are in [krusader/README.md](../krusader/README.md).
 
 ## Zero page

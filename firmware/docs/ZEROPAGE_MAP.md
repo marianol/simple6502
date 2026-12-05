@@ -25,7 +25,7 @@ Status: `BASIC` = BASIC only, `BIOS state` = BIOS only, kept between calls (prog
 None. BASIC's block is $4A-$DD (`BASIC_ZP_START` and `BASIC_ZP_END` in `zeropage.s`). $47-$49 is free below it and $DE-$DF is free above it, before the BIOS `TOCKS` at $E0. `MEMSIZ` at $E3-$E4 is the BIOS `RAM_SIZE`, shared on purpose.
 
 ## Krusader
-Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon ($24-$2D), Intel HEX ($30-$35), the register print scratch ($40-$46) and BASIC ($4A-$DD), none of which run at the same time. It never touches the BIOS system variables ($E0-$ED), and two asserts in `zeropage.inc` check that. Its global symbol table pointers are at $5C-$61, moved there from $E9-$EE for that reason. The `!` command runs WozMon's parser, which overwrites $29-$2D, and Krusader uses those bytes only while it assembles or searches a table. Krusader overwrites the BASIC variables, so its entry clears `BASIC_STARTED` and the monitor `X` command cold starts BASIC afterwards. This map has no Krusader column, the table below is for BASIC and the BIOS.
+Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon ($24-$2D), Intel HEX ($30-$35), the register print scratch ($40-$46) and BASIC ($4A-$DD), none of which run at the same time. It never touches the BIOS system variables ($E0-$ED), and two asserts in `zeropage.inc` check that. Its global symbol table pointers are at $5C-$61, moved there from $E9-$EE for that reason. The `!` command runs WozMon's parser, which overwrites $29-$2D, and Krusader uses those bytes only while it assembles or searches a table. Krusader overwrites the BASIC variables, so its entry clears `BASIC_STARTED` and the monitor `B` command cold starts BASIC afterwards. This map has no Krusader column, the table below is for BASIC and the BIOS.
 ## Map
 
 | Bytes | Size | BASIC | BIOS | Status | Notes |
@@ -122,7 +122,7 @@ Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon 
 | $E5 | 1 |  | PTR_RD_RX_BUF | BIOS state |  |
 | $E6 | 1 |  | PTR_WR_RX_BUF | BIOS state |  |
 | $E7-$E8 | 2 |  | PTR_TX | BIOS volatile | string pointer |
-| $E9 | 1 | BASIC_STARTED | BASIC_STARTED | SHARED | non-zero once BASIC has been cold started. The BIOS reset clears it, BASIC's cold start sets it. The monitor `X` command warm starts BASIC only if it is set. Krusader's entry clears it, because it overwrites the BASIC variables. |
+| $E9 | 1 | BASIC_STARTED | BASIC_STARTED | SHARED | non-zero once BASIC has been cold started. The BIOS reset clears it, BASIC's cold start sets it. The monitor `B` command warm starts BASIC only if it is set. Krusader's entry clears it, because it overwrites the BASIC variables. |
 | $EA | 1 |  | MACHINE_CONFIG | BIOS state | one bit per peripheral the BIOS initialized (bit 0 serial, bit 1 VIA1, bit 2 VIA2). Programs may read it, see `bios_jumptable.inc` |
 | $EB | 1 |  | GETLINE_FLAGS | BIOS volatile | option flags of the `serial_getline` call in progress (bit 7 no echo, bit 6 uppercase, bit 5 prompt) |
 | $EC-$ED | 2 |  | BRK_VECTOR | BIOS state | where the IRQ handler jumps for a `BRK` (low byte first). The reset points it at an `RTI`. Krusader sets it to its own handler. See `BIOS_BRK_VECTOR` in `bios_jumptable.inc` |

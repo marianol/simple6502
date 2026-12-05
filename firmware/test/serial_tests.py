@@ -449,6 +449,51 @@ class TestWozRunline(BoardTest):
             self.assertEqual(r.sp, 0xFD, line)
 
 
+class TestBasicCommand(BoardTest):
+    """The monitor B command: BASIC. B is also a hex digit, so it is a command only on its own at the start of the line."""
+    def run_line(self, text, at=0x0500):
+        self.b.poke(at, text.encode('latin1') + b'\x00')
+        return self.b.call(WOZ_RUNLINE, a=at & 0xFF, x=at >> 8)
+
+    def test_b_starts_basic(self):
+        out = self.b.send('B\r')
+        self.assertIn('BYTES FREE', out)
+        self.assertEqual(self.b.peek(BASIC_STARTED)[0], 1)
+
+    def test_b_and_a_space_starts_basic(self):
+        self.assertIn('BYTES FREE', self.b.send('B 123\r'))
+
+    def test_a_second_b_is_a_warm_start(self):
+        self.b.send('B\r')
+        self.b.send('10 PRINT 7\r')
+        self.b.send('MONITOR\r')
+        out = self.b.send('B\r')
+        self.assertNotIn('BYTES FREE', out)                     # the warm start keeps the program
+        self.assertIn(' 7 ', self.b.send('RUN\r'))
+
+    def test_b_in_an_address_is_a_number(self):
+        self.b.poke(0xB000, b'\x5A')
+        r = self.run_line('B000')
+        self.assertEqual((r.carry, r.out), (False, '\r\nB000: 5A'))
+        r = self.run_line('B000.B001')
+        self.assertFalse(r.carry)
+        self.assertEqual(self.run_line('BF').out, '\r\n00BF: ' + '%02X' % self.b.peek(0xBF)[0])
+
+    def test_b_as_a_data_byte_is_a_number(self):
+        r = self.run_line('400:A9 B 60')
+        self.assertFalse(r.carry)
+        self.assertEqual(self.b.peek(0x0400, 3), b'\xA9\x0B\x60')
+
+    def test_b_after_other_items_is_a_number(self):
+        r = self.run_line('400 B')
+        self.assertFalse(r.carry)                               # examines $0400, then $000B: not BASIC
+        self.assertIn('000B:', r.out)
+
+    def test_x_is_not_a_command_any_more(self):
+        self.assertTrue(self.run_line('X').carry)
+        self.assertIn('?', self.b.send('X\r'))
+
+
 class TestBrkAndIrq(BoardTest):
     def test_default_brk_returns_after_the_padding_byte(self):
         # lda #1, brk, (padding byte), lda #2, sta $0700, rts
@@ -550,7 +595,7 @@ class TestKrusader(BoardTest):
     def test_source_survives_a_visit_to_basic(self):
         self.start()
         self.enter(['LDA #$4B', 'RTS'])
-        self.b.send('$\rX\r')
+        self.b.send('$\rB\r')
         self.b.send('PRINT 5*5\r')
         self.b.send('MONITOR\r')
         self.b.send('K\r')
@@ -601,18 +646,18 @@ class TestKrusader(BoardTest):
         self.assertIn('FF00: 4C', out)
 
     def test_k_makes_the_x_command_cold_start_basic(self):
-        self.b.send('X\r')
+        self.b.send('B\r')
         self.assertEqual(self.b.peek(BASIC_STARTED)[0], 1)
         self.b.send('MONITOR\r')
         self.b.send('K\r')
         self.assertEqual(self.b.peek(BASIC_STARTED)[0], 0)
-        out = self.b.send('$\rX\r')
+        out = self.b.send('$\rB\r')
         self.assertIn('BYTES FREE', out)                        # the BASIC banner: a cold start
 
 
 class TestBasicLoadSave(BoardTest):
     def basic(self):
-        self.b.send('X\r')
+        self.b.send('B\r')
 
     def test_save_new_load_list_run(self):
         self.basic()

@@ -29,7 +29,7 @@
 ; just disassemble. Only the current line goes back to the start.
 ; ---------------------------------------------------------------------------
 KENTRY:
-        STZ BIOS_BASIC_STARTED  ; Krusader overwrites the BASIC variables: the monitor X command must cold start BASIC
+        STZ BIOS_BASIC_STARTED  ; Krusader overwrites the BASIC variables: the monitor B command must cold start BASIC
         LDX #$FF
         TXS                     ; the stack is ours
         LDA BIOS_BRK_VECTOR

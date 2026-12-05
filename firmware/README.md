@@ -9,7 +9,7 @@ This is a BIOS for the simple6502 SBC.
 - [x] Memory Monitor: WozMon, why innovate? It has a `\` prompt and reads its lines with the BIOS line input.
 - [x] LOAD/SAVE over serial using Intel HEX (SD card support to come later)
 - [x] Public jump table (ABI) at $8000 so programs call the BIOS at fixed addresses.
-- [x] BASIC: MS Basic from 1976 to be period correct. As a bonus I will have Woz and Gates code in the same ROM. The source is in [basic/](basic/README.md) and builds into the ROM at $DC00. The jump table has its cold and warm start entries, from WozMon type `X` (or `8018 R`) to start it, and `MONITOR` in BASIC comes back to WozMon. 
+- [x] BASIC: MS Basic from 1976 to be period correct. As a bonus I will have Woz and Gates code in the same ROM. The source is in [basic/](basic/README.md) and builds into the ROM at $DC00. The jump table has its cold and warm start entries, from WozMon type `B` (or `8018 R`) to start it, and `MONITOR` in BASIC comes back to WozMon. 
 - [x] BASIC `LOAD` and `SAVE` over serial, as Intel HEX (`SAVE`, then paste the file after `LOAD`).
 - [ ] BASIC `LOAD` and `SAVE` to the SD card, with file names (`BIOS_LOAD` and `BIOS_SAVE` are reserved, they are stubs).
 - [ ] SPI Interface with VIA (in IO Card)
@@ -45,7 +45,7 @@ The BIOS prints a banner with its version and the hardware it found (the VIAs), 
 
 ```
 ## Simple6502 ##
-BIOS v0.17.1
+BIOS v0.18.0
 ## VIA1 on $7F20
 
 > WozMon <
@@ -72,6 +72,6 @@ The tools used to build and test it (cc65, minipro, py65) are not part of this r
 
 ## Status
 
-**Version 0.17.1** — tested in the simple6502 emulator and on board rev 1.6.
+**Version 0.18.0** — tested in the simple6502 emulator and on board rev 1.6.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.
