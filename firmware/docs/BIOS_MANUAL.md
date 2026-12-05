@@ -43,10 +43,10 @@ BIOS routines are in the jump table below, and the zero page has its own map in 
 | Address | Size | What |
 |---|---|---|
 | $8000-$804A | 75 B | **BIOS jump table**: the public entry points programs call, 25 `JMP`s of 3 bytes ($8000 is the cold start) |
-| $804B-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, monitor commands, interrupt handler. It uses about 1.3 KB of this, the rest is empty (filled with $00) and free for more BIOS |
+| $804B-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, interrupt handler, and the WozMon commands (`R`, `L`, `S`, `X`, `K`, which do not fit in WozMon's own space). It uses about 1.4 KB of this, the rest is empty (filled with $00) and free for more BIOS |
 | $CC00-$DBFF | 4 KB | **Krusader**: editor, assembler, disassembler and debugger. Entry point at $CC00 (monitor command `K`) |
 | $DC00-$FEFF | about 9 KB | **MS BASIC**. Entry points at $DC00 (cold start) and $DC03 (warm start). A little free space at the end |
-| $FF00-$FFF9 | 250 B | **WozMon**, the monitor, with its prompt and commands |
+| $FF00-$FFF9 | 250 B | **WozMon**, the monitor: its three entry points at $FF00 ([wozmon/](../wozmon/README.md)) |
 | $FFFA-$FFFF | 6 B | **Vectors**: NMI, RESET and IRQ/BRK |
 
 ### RAM
@@ -184,7 +184,7 @@ defined. In this BIOS:
 | `BIOS_SERIAL_NIBBLE` | A = value, only the low 4 bits | A = the digit sent | X, Y | | 1 | Sends one hex digit, 0-9 and A-F. |
 | `BIOS_OUT_CRLF` | | | A, X, Y | | 4 | Sends CR and LF. |
 | `BIOS_SERIAL_GETLINE` | A = `GETLINE_*` flags (0 = defaults). X = prompt character if `GETLINE_PROMPT` | `IN_BUF` = the line, null-terminated. Y = its length (0-127) | X | | 6 | Waits for CR. Uses all of `IN_BUF` (128 bytes). A and Y change, A is not a result. |
-| `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **clear = the line was run** (an `R` or `S` that ended counts, and an `L` that loaded). **Set = bad input**, the rest of the line is ignored, **or an `L` with a checksum error** | 12 + the program for `R` | Uses `$24-$2D`. `X` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. The carry the program of an `R` leaves is not passed on: it is clear. |
+| `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **clear = the line was run** (an `R` or `S` that ended counts, and an `L` that loaded). **Set = bad input**, the rest of the line is ignored, **or an `L` with a checksum error** | 14 + the program for `R` | Uses `$24-$2D`. `X` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. The carry the program of an `R` leaves is not passed on: it is clear. |
 | `BIOS_IHEX_LOAD` | the stream, typed on the terminal | | none | **clear = loaded** (after the EOF record). **Set = checksum error** | 5 | Waits for the EOF record. Prints `Paste Intel HEX..`, and `OK` or `CKSUM ERR`. After an error it discards what is still arriving until the line has been quiet for about 100 ms. The records before the error, and the data of that record, are in memory. `PTR_TX` changes. |
 | `BIOS_IHEX_SAVE` | `PTR_TX` = first address. A (low), X (high) = last address, inclusive | | none | **clear** (it cannot fail) | 10 | `PTR_TX` changes. If the last address is below the first, only the EOF record is sent. |
 | `BIOS_GET_TOCKS` | | A = low, X = middle, Y = high byte of the 10 ms counter | | | 1 | Without a VIA the counter does not run and reads 0. I flag kept. |
@@ -192,7 +192,7 @@ defined. In this BIOS:
 | `BIOS_VIA_SET_DDR` | X = VIA index, Y = port (0 = A, 1 = B), A = direction bits (1 = output) | | A, X, Y | clear = done. Set = failed: no such VIA, VIA not found, or port not 0 or 1 | 5 | A failed call does nothing. |
 | `BIOS_VIA_READ` | X = VIA index, Y = port | A = the value | X, Y | the same | 5 | |
 | `BIOS_VIA_WRITE` | X = VIA index, Y = port, A = the value | | A, X, Y | the same | 5 | |
-| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.17.0 is A=0, X=17, Y=0. |
+| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.17.1 is A=0, X=17, Y=1. |
 | `BIOS_BASIC_COLD` | | | | | | Does not return. MS BASIC cold start (new program, memory cleared). Sets `BASIC_STARTED`. |
 | `BIOS_BASIC_WARM` | | | | | | Does not return. Keeps the program and variables. Only after BASIC has been started and nothing overwrote its zero page (check `BASIC_STARTED`, the monitor `X` command does). |
 | `BIOS_KRUSADER` | | | | | | Does not return. Starts Krusader. |
@@ -317,8 +317,8 @@ as in the original WozMon (`FF00`, `FF00.FF0F`, `0300:A9 00 60`).
 
 ### Monitor commands
 
-The single-letter commands are decoded by `cmd_dispatch` in the BIOS, so they can also be reused from
-other code. In addition to WozMon's examine/store syntax:
+The single-letter commands are in the WozMon module ([wozmon/](../wozmon/README.md)), which uses the BIOS only through the jump table (the
+`L` and `S` commands are `BIOS_IHEX_LOAD` and `BIOS_IHEX_SAVE`). In addition to WozMon's examine/store syntax:
 
 - `R` - run the program at the last examined address (returns to the monitor on `RTS`).
 - `X` - exit to BASIC, like the PET monitor. It warm starts BASIC (`READY.`, the program and

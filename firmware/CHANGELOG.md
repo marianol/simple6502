@@ -5,6 +5,20 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.1]
+### Changed
+- **WozMon is a module of the ROM now**, like BASIC and Krusader: it is in its own folder, `wozmon/` (`wozmon.s`, `make_simple6502.sh`, `README.md`),
+  assembles on its own and is linked by `make_rom.sh`. It was `wozmon_sbc.s`, included by `BIOS.s`.
+  - It uses the BIOS only through the jump table. The command decoder (`cmd_dispatch`, `R`, `L`, `S`, `X`, `K`) moved from `BIOS.s` into it, and its
+    output goes through `BIOS_SERIAL_OUT`, `BIOS_SERIAL_HEX` and `BIOS_OUT_CRLF` instead of writing to the ACIA with a delay loop. The `S` command
+    calls `BIOS_IHEX_SAVE`.
+  - Three fixed entry points at the start of its ROM region, like BASIC's: `WOZMON_COLD_START` ($FF00, the BIOS reset, prints the banner),
+    `WOZMON_START` ($FF03, `BIOS_MONITOR`) and `WOZMON_RUNLINE_START` ($FF06, `BIOS_WOZ_RUNLINE`), in `bios_jumptable.inc`, checked by asserts in
+    `wozmon.s`. The `WOZHEADER` segment is new in `simple6502.cfg`.
+  - The commands and the banner (`WOZCMD`, 82 bytes) do not fit in the 250 bytes of the `MONITOR` region and are linked in the BIOS area, after the BIOS code.
+- The ABI does not change. The only visible difference: `BIOS_WOZ_RUNLINE` with an `S` command uses 2 more bytes of stack (14 + the program of an `R`).
+### Tested
+- The serial tests (76) pass unchanged except for the address they examine ($FF00 now holds a `JMP`).
 ## [0.17.0]
 ### Changed
 - **The carry convention**, stated in the manual, `bios_jumptable.inc` and `bios_header.s`: the routines use the carry like the Apple II ROM, ProDOS and

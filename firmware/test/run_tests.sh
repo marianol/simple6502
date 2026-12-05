@@ -139,9 +139,10 @@ if [ "$run_serial" -eq 1 ]; then
             full="$tmp/full.bin"
             echo "Building the full ROM..."
             ca65 --cpu 65C02 -I "$fw" -o "$tmp/F_BIOS.o" "$fw/BIOS.s" &&
+            ca65 --cpu 65C02 -I "$fw" -o "$tmp/F_WOZMON.o" "$fw/wozmon/wozmon.s" &&
             ca65 -I "$fw" -I "$fw/basic" -o "$tmp/F_BASIC.o" "$fw/basic/msbasic.s" &&
             ca65 --cpu 65C02 -I "$fw" -I "$fw/krusader" -o "$tmp/F_KRUSADER.o" "$fw/krusader/krusader.asm" &&
-            ld65 -C "$fw/simple6502.cfg" "$tmp/F_BIOS.o" "$tmp/F_BASIC.o" "$tmp/F_KRUSADER.o" -o "$full" ||
+            ld65 -C "$fw/simple6502.cfg" "$tmp/F_BIOS.o" "$tmp/F_WOZMON.o" "$tmp/F_BASIC.o" "$tmp/F_KRUSADER.o" -o "$full" ||
                 { echo "The full ROM build failed." >&2; exit 2; }
         fi
         if ROM="$full" python3 -W ignore "$here/serial_tests.py" >"$tmp/serial.log" 2>&1; then

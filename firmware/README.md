@@ -27,7 +27,7 @@ Will come up with some other stuff with 32K I have space for goodies.
 - [docs/ZEROPAGE_MAP.md](docs/ZEROPAGE_MAP.md): the zero page map, with the BASIC variables.
 - [docs/SPI Communication.md](docs/SPI%20Communication.md): SPI notes.
 - [CHANGELOG.md](CHANGELOG.md): the version history.
-- [basic/](basic/README.md): MS BASIC. [krusader/](krusader/README.md): Krusader. [userprog/](userprog/README.md): programs that run from RAM. [test/](test/README.md): the BIOS tests.
+- [wozmon/](wozmon/README.md): WozMon. [basic/](basic/README.md): MS BASIC. [krusader/](krusader/README.md): Krusader. [userprog/](userprog/README.md): programs that run from RAM. [test/](test/README.md): the BIOS tests.
 
 ## Quick start
 
@@ -45,7 +45,7 @@ The BIOS prints a banner with its version and the hardware it found (the VIAs), 
 
 ```
 ## Simple6502 ##
-BIOS v0.17.0
+BIOS v0.17.1
 ## VIA1 on $7F20
 
 > WozMon <
@@ -62,7 +62,7 @@ The code is under different licenses, depending on where it comes from. Each par
 | The BIOS, the changes to WozMon, the glue code of BASIC and Krusader, the tests, the tools and the documentation | this folder | **3-clause BSD**, Copyright 2024 Mariano Luna, see [LICENSE.md](LICENSE.md) | This repository |
 | **MS BASIC** | [basic/](basic/README.md) | **2-clause BSD**, as in [mist64/msbasic](https://github.com/mist64/msbasic). That project is built from Microsoft's source, which is under the **MIT license**, Copyright (c) Microsoft Corporation ([microsoft/BASIC-M6502](https://github.com/microsoft/BASIC-M6502/blob/main/LICENSE)) | Based on mist64/msbasic, configured like CONFIG_2A (the CBM2 target). Imported from the `clean_simple6502` branch of [marianol/msbasic](https://github.com/marianol/msbasic), commit `e2b02db`. This build is BASIC 0.1.3 |
 | **Krusader** | [krusader/](krusader/README.md) | **No license stated** by the author. Krusader is (c) 2009 Ken Wessen | Krusader 1.3, 65C02 version. The author's site is [thewessens.net](https://thewessens.net/collection/apple1/Krusader.htm), the source repository is [st3fan/krusader](https://github.com/st3fan/krusader). The copy here is the ca65 port 1.3P (portable version) from [marianol/krusader](https://github.com/marianol/krusader), commit `6f60c90` |
-| **WozMon** | [wozmon_sbc.s](wozmon_sbc.s) | **No license.** It was never published with one: the source was printed in the Apple-1 manual | The Woz Monitor, written by Steve Wozniak in 1976. Adapted to this board by Mariano Luna (see the header of the file) |
+| **WozMon** | [wozmon/](wozmon/README.md) | **No license.** It was never published with one: the source was printed in the Apple-1 manual | The Woz Monitor, written by Steve Wozniak in 1976. Adapted to this board by Mariano Luna (see the header of the file) |
 | The hardware (the boards) | [../hardware/](../hardware) | **CERN-OHL-S v2**, see [../CERN-OHL-S-v2.txt](../CERN-OHL-S-v2.txt) | This repository |
 
 Krusader and WozMon have no license, so their authors keep all their rights. They are included here, with their credits, for use on this board. If you
@@ -72,6 +72,6 @@ The tools used to build and test it (cc65, minipro, py65) are not part of this r
 
 ## Status
 
-**Version 0.17.0** — tested in the simple6502 emulator and on board rev 1.6.
+**Version 0.17.1** — tested in the simple6502 emulator and on board rev 1.6.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.

@@ -3,12 +3,16 @@ Modules list:
 BIOS.o:
     ZEROPAGE          Offs=000000  Size=000026  Align=00001  Fill=0000
     HEADER            Offs=000000  Size=00004B  Align=00001  Fill=0000
-    BIOS              Offs=000000  Size=0004BD  Align=00001  Fill=0000
-    WOZMON            Offs=000000  Size=0000D5  Align=00001  Fill=0000
+    BIOS              Offs=000000  Size=000464  Align=00001  Fill=0000
     RESETVECTORS      Offs=000000  Size=000006  Align=00001  Fill=0000
+WOZMON.o:
+    ZEROPAGE          Offs=000026  Size=000026  Align=00001  Fill=0000
+    WOZHEADER         Offs=000000  Size=000009  Align=00001  Fill=0000
+    WOZMON            Offs=000000  Size=0000C2  Align=00001  Fill=0000
+    WOZCMD            Offs=000000  Size=000052  Align=00001  Fill=0000
 BASIC.o:
     CODE              Offs=000000  Size=001D0E  Align=00001  Fill=0000
-    ZEROPAGE          Offs=000026  Size=00009D  Align=00001  Fill=0000
+    ZEROPAGE          Offs=00004C  Size=00009D  Align=00001  Fill=0000
     BASHEADER         Offs=000000  Size=000006  Align=00001  Fill=0000
     VECTORS           Offs=000000  Size=000088  Align=00001  Fill=0000
     KEYWORDS          Offs=000000  Size=0000EB  Align=00001  Fill=0000
@@ -27,9 +31,10 @@ Segment list:
 Name                   Start     End    Size  Align
 ----------------------------------------------------
 DUMMY                 000000  000046  000047  00001
-ZEROPAGE              000000  0000C2  0000C3  00001
+ZEROPAGE              000000  0000E8  0000E9  00001
 HEADER                008000  00804A  00004B  00001
-BIOS                  00804B  008507  0004BD  00001
+BIOS                  00804B  0084AE  000464  00001
+WOZCMD                0084AF  008500  000052  00001
 KRUSHEADER            00CC00  00CC02  000003  00001
 KRUSADER              00CC03  00DBFC  000FFA  00001
 BASHEADER             00DC00  00DC05  000006  00001
@@ -40,7 +45,8 @@ CODE                  00DE69  00FB76  001D0E  00001
 CHRGET                00FB77  00FB93  00001D  00001
 INIT                  00FB94  00FC8A  0000F7  00001
 EXTRA                 00FC8B  00FCBC  000032  00001
-WOZMON                00FF00  00FFD4  0000D5  00001
+WOZHEADER             00FF00  00FF08  000009  00001
+WOZMON                00FF09  00FFCA  0000C2  00001
 RESETVECTORS          00FFFA  00FFFF  000006  00001
 
 

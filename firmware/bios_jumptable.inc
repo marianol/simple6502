@@ -79,6 +79,12 @@ BIOS_BRK_VECTOR     = $EC
 ; go there. basic/header.s checks at link time that BASIC really starts at these.
 BASIC_COLD_START    = $DC00            ; cold start
 BASIC_WARM_START    = $DC03            ; warm start (RESTART)
+; WozMon's entry points, three JMPs at the start of its ROM region (wozmon/wozmon.s, MONITOR at $FF00 in simple6502.cfg).
+; The BIOS reset jumps to the first, the jump table slots BIOS_MONITOR and BIOS_WOZ_RUNLINE go to the other two.
+; wozmon/wozmon.s checks at link time that they really are there.
+WOZMON_COLD_START   = $FF00            ; the BIOS reset: print the banner, then the monitor
+WOZMON_START        = $FF03            ; the monitor (BIOS_MONITOR)
+WOZMON_RUNLINE_START = $FF06           ; run a line (BIOS_WOZ_RUNLINE)
 ; Krusader's entry point, the first bytes of its ROM region (krusader.cfg, KRUSADER at $CC00).
 ; The jump table slot BIOS_KRUSADER goes there. Krusader checks at link time that it really starts here.
 KRUSADER_START      = $CC00

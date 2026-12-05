@@ -54,6 +54,7 @@ class TestBoot(BoardTest):
         out = self.b.boot_output
         self.assertIn('## Simple6502 ##', out)
         self.assertIn('BIOS v', out)
+        self.assertIn('> WozMon <', out)                    # printed by WozMon's cold start entry
         self.assertTrue(out.rstrip().endswith('\\'), out)       # WozMon is waiting at its prompt
 
     def test_machine_config(self):
@@ -318,10 +319,10 @@ class TestContract(BoardTest):
 
     def test_the_wozmon_and_intel_hex_routines_stack(self):
         line = lambda s: (lambda b: b.poke(0x0500, s.encode() + b'\x00'))
-        self.check('WOZ_RUNLINE store', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('400:11'))
-        self.check('WOZ_RUNLINE block', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('400.440'))
-        self.check('WOZ_RUNLINE S', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('400.440S'))
-        self.check('WOZ_RUNLINE L', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('L'), typed=hex_stream(0x0600, b'\x01\x02'))
+        self.check('WOZ_RUNLINE store', WOZ_RUNLINE, '', 14, a=0, x=5, setup=line('400:11'))
+        self.check('WOZ_RUNLINE block', WOZ_RUNLINE, '', 14, a=0, x=5, setup=line('400.440'))
+        self.check('WOZ_RUNLINE S', WOZ_RUNLINE, '', 14, a=0, x=5, setup=line('400.440S'))
+        self.check('WOZ_RUNLINE L', WOZ_RUNLINE, '', 14, a=0, x=5, setup=line('L'), typed=hex_stream(0x0600, b'\x01\x02'))
         self.check('IHEX_LOAD', IHEX_LOAD, '', 5, typed=hex_stream(0x0600, bytes(range(40))))
         self.check('IHEX_LOAD (error)', IHEX_LOAD, '', 5, typed=hex_stream(0x0600, bytes(range(40)), bad_checksum=True))
         self.check('IHEX_SAVE', IHEX_SAVE, '', 10, a=0x0F, x=0x05, setup=lambda b: b.poke(PTR_TX, b'\x00\x05'))
@@ -588,7 +589,7 @@ class TestKrusader(BoardTest):
         self.b.send('A\r')
         out = self.b.send('R $300\r')
         self.assertIn('A-4B', out)                              # the register line of the mini-monitor
-        self.assertIn('FF00: A9', self.b.send('!FF00\r'))       # the mini-monitor runs a WozMon line too
+        self.assertIn('FF00: 4C', self.b.send('!FF00\r'))       # the mini-monitor runs a WozMon line too
         out = self.b.send('R')                                  # resume: lda #$21, jsr $8006 prints '!'
         self.assertIn('!', out)
         self.assertTrue(out.rstrip().endswith('?'), out)        # and back in the shell
@@ -597,7 +598,7 @@ class TestKrusader(BoardTest):
         self.start()
         out = self.b.send('!\r')
         out += self.b.send('FF00\r')
-        self.assertIn('FF00: A9', out)
+        self.assertIn('FF00: 4C', out)
 
     def test_k_makes_the_x_command_cold_start_basic(self):
         self.b.send('X\r')

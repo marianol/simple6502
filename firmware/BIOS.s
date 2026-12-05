@@ -8,7 +8,7 @@
 
 VERSION_MAJOR = 0               ; The version number. BIOS_VERSION returns these three numbers
 VERSION_MINOR = 17
-VERSION_PATCH = 0
+VERSION_PATCH = 1
 .define VERSION .sprintf("%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)   ; and the banner has the text
 
 .include "defines_simple6502.s" ; Include HW Constants and Labels
@@ -92,7 +92,7 @@ reset:
   jsr via1_report
   cli               ; enable IRQs now that handlers/VIA are set up
   ; BIOS init complete 
-  jmp WOZMON_COLD   ; give control to the monitor
+  jmp WOZMON_COLD_START ; give control to the monitor (its own module, wozmon/, at $FF00)
 
 
 
@@ -588,64 +588,6 @@ out_crlf:
   pla
   rts
 
-; ### Monitor Helper Routines ###
-
-; ### Command Dispatch ###
-; This enables adding commands to WozMon preventing the core code to grow in size
-;
-; cmd_dispatch:
-; Called from WozMon's command parser with the current input char in A.
-; Decodes the single-letter commands R (run), L (load Intel HEX),
-; S (save Intel HEX) and X (exit to BASIC, like the PET monitor). If the char
-; is none of these, returns with A and X unchanged so WozMon can continue its
-; normal hex parse.
-; For R/L/S the command is executed and control returns to WozMon
-; (WARMWOZ) rather than back to the caller. X does not return.
-; - On no match: A and X preserved, RTS
-cmd_dispatch:
-  cmp #'R'          ; run program at XAM address?
-  beq @run
-  cmp #'L'          ; load Intel HEX?
-  beq @load
-  cmp #'S'          ; save Intel HEX?
-  beq @save
-  cmp #'X'          ; exit to BASIC?
-  beq @basic
-  cmp #'K'          ; start Krusader?
-  beq @krusader
-  rts               ; not a command, back to WozMon hex parse (A,X intact)
-@run:
-  jsr @run_sub      ; JSR so an RTS from the user program returns here
-  clc               ; the command ran: carry clear
-  jmp WOZ_EXIT      ; then leave the command
-@run_sub:
-  jmp (XAML)        ; run at the last XAM address
-@load:
-  jsr load_ihex     ; carry: clear = loaded, set = checksum error. It is the result of the command
-  jmp WOZ_EXIT
-@save:
-  jsr save_ihex
-  clc               ; the command ran: carry clear
-  jmp WOZ_EXIT
-@basic:
-  ; BASIC resets the stack itself, so the return address of the JSR to cmd_dispatch can stay.
-  lda BASIC_STARTED ; has BASIC been started since reset?
-  beq @basic_cold   ; no, its variables are not set up, a warm start would crash
-  jmp J_BASIC_WARM  ; yes, back to the READY prompt, program and variables kept
-@basic_cold:
-  jmp J_BASIC_COLD  ; first time, start BASIC
-@krusader:
-  jmp J_KRUSADER    ; Krusader resets the stack itself, like BASIC
-; WOZ_EXIT:
-; Ends an R, L or S command. cmd_dispatch was called from WOZ_RUNLINE, so drop its return
-; address and return to the caller of WOZ_RUNLINE with the carry of the command: clear, or
-; set for an L with a checksum error. The monitor reads the next line, and a program that called
-; BIOS_WOZ_RUNLINE gets control back.
-WOZ_EXIT:
-  pla
-  pla
-  rts               ; the carry is the result of the command
-
 ; ### Intel HEX Load/Save ###
 
 ; load_ihex:
@@ -741,7 +683,7 @@ discard_input:
   bra @wait
 
 ; bios_version: BIOS_VERSION
-; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.17.0 is A=0, X=17, Y=0).
+; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.17.1 is A=0, X=17, Y=1).
 bios_version:
   lda #VERSION_MAJOR
   ldx #VERSION_MINOR
@@ -933,9 +875,6 @@ startupMessage:
   ;.byte	$0D,$0A,"OK"
   .byte CR,LF
   .byte $00
-wozmonMessage:
-  .byte	CR,LF,"> WozMon <"
-  .byte CR,LF,$00
 viaMessage:
   .byte "## VIA1 on $7F20"
   .byte CR,LF,$00
@@ -1002,20 +941,6 @@ brk_default:
 nmi_handler:
     nop       ; EA
     rti       ; 40
-
-; -- MONITOR --
-; ## WozMon ##
-
-WOZMON_COLD:    ; Need to move this to a WozMon COLD_Start of sorts 
-; Print woz message
-lda #<wozmonMessage
-sta PTR_TX
-lda #>wozmonMessage
-sta PTR_TX_H
-jsr serial_out_str
-jmp WOZMON      ; go to the monitor (without this it runs into the empty ROM after the BIOS)
-; .segment "WOZMON"   ; .org $FF00
-.include "wozmon_sbc.s" 
 
 ; -- VECTORS --
 ;.org $fffa

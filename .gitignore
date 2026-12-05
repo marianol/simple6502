@@ -34,3 +34,4 @@ firmware/out/*.lst
 firmware/out/*.hex
 # Krusader standalone build output
 firmware/krusader/out/
+firmware/wozmon/out/

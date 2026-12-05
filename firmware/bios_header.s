@@ -46,7 +46,7 @@
 
 .segment "HEADER"
 J_COLD_START:  jmp reset            ; slot 0  $8000
-J_MONITOR:     jmp WOZMON           ; slot 1  $8003
+J_MONITOR:     jmp WOZMON_START     ; slot 1  $8003  WozMon's own entry, $FF03
 J_SERIAL_OUT:  jmp serial_out       ; slot 2  $8006
 J_SERIAL_IN:   jmp serial_in        ; slot 3  $8009
 J_SERIAL_STR:  jmp serial_out_str   ; slot 4  $800C
@@ -64,7 +64,7 @@ J_VIA_READ:    jmp via_read         ; slot 15 $802D
 J_VIA_WRITE:   jmp via_write        ; slot 16 $8030
 J_SERIAL_GETLINE: jmp serial_getline ; slot 17 $8033
 J_SERIAL_NIBBLE: jmp serial_out_nibble ; slot 18 $8036
-J_WOZ_RUNLINE: jmp WOZ_RUNLINE      ; slot 19 $8039
+J_WOZ_RUNLINE: jmp WOZMON_RUNLINE_START ; slot 19 $8039  WozMon's own entry, $FF06
 J_KRUSADER:    jmp KRUSADER_START   ; slot 20 $803C  Krusader's own entry, $CC00
 J_IHEX_LOAD:   jmp load_ihex        ; slot 21 $803F
 J_IHEX_SAVE:   jmp ihex_save_range  ; slot 22 $8042
