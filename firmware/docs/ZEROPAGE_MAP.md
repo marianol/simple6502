@@ -9,6 +9,9 @@ WozMon and BASIC never run together, so overlaps with WozMon, monitor and Intel 
 
 ## How the zero page is declared
 
+**This is the only document that lists zero page addresses.** The other documents (the manual, the READMEs) name the variables and link here, so a change to the
+zero page is made in `zeropage.s` and in this file, and nowhere else.
+
 Zero page variables are declared in these files with `.res`, never as `NAME = $xx` in a defines file.
 
 * Each block is anchored with `.org` at a fixed address and its variables follow each other with `.res`. Blocks do not move: programs rely on the addresses (`BIOS_SERIAL_STR` reads `PTR_TX`, WozMon needs `XAML/XAMH`, `STL/STH` and `L/H` adjacent).
@@ -25,7 +28,7 @@ Status: `BASIC` = BASIC only, `BIOS state` = BIOS only, kept between calls (prog
 None. BASIC's block is $4A-$DD (`BASIC_ZP_START` and `BASIC_ZP_END` in `zeropage.s`). $47-$49 is free below it and $DE-$DF is free above it, before the BIOS `TOCKS` at $E0. `MEMSIZ` at $E3-$E4 is the BIOS `RAM_SIZE`, shared on purpose.
 
 ## Krusader
-Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon ($24-$2D), Intel HEX ($30-$35), the register print scratch ($40-$46) and BASIC ($4A-$DD), none of which run at the same time. It never touches the BIOS system variables ($E0-$ED), and two asserts in `zeropage.inc` check that. Its global symbol table pointers are at $5C-$61, moved there from $E9-$EE for that reason. The `!` command runs WozMon's parser, which overwrites $29-$2D, and Krusader uses those bytes only while it assembles or searches a table. Krusader overwrites the BASIC variables, so its entry clears `BASIC_STARTED` and the monitor `I` command cold starts BASIC afterwards. This map has no Krusader column, the table below is for BASIC and the BIOS.
+Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon ($24-$2D), Intel HEX ($30-$35), the register print scratch ($40-$46) and BASIC ($4A-$DD), none of which run at the same time. It never touches the BIOS system variables ($E0-$ED), and two asserts in `zeropage.inc` check that. Its global symbol table pointers are at $5C-$61, moved there from $E9-$EE for that reason. The `!` command runs WozMon's parser, which overwrites $29-$2D, and Krusader uses those bytes only while it assembles or searches a table. Krusader overwrites BASIC's variables in $4A-$61, which include the jump vectors BASIC sets up at its cold start, so a BASIC warm start after Krusader would crash. Its IOBUF at $00 is also used by the POST fault beacon, which only writes it when the POST fails. Krusader overwrites the BASIC variables, so its entry clears `BASIC_STARTED` and the monitor `I` command cold starts BASIC afterwards. This map has no Krusader column, the table below is for BASIC and the BIOS.
 ## Map
 
 | Bytes | Size | BASIC | BIOS | Status | Notes |

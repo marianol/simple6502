@@ -31,7 +31,7 @@ BIOS routines are in the jump table below, and the zero page has its own map in 
 
 | Address | Size | What |
 |---|---|---|
-| $0000-$00FF | 256 B | Zero page: variables of the BIOS, WozMon, BASIC and Krusader |
+| $0000-$00FF | 256 B | Zero page: variables of the BIOS, WozMon, BASIC and Krusader, see [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md) |
 | $0100-$01FF | 256 B | The 6502 stack |
 | $0200-$7EFF | 31.75 KB | RAM (see below) |
 | $7F00-$7F7F | 128 B | I/O: the serial port, the VIA and the expansion slots (see below) |
@@ -163,11 +163,10 @@ defined. In this BIOS:
   has no entry, and D and I as above) is **not defined** on return, do not test them. The BIOS never sets D.
 - **Registers:** A, X and Y are preserved only where the table says so. Everything else may change.
 - **Stack:** the bytes used below the return address, measured in the tests, at their worst. It does not include the interrupt.
-- **Zero page:** the routines use the BIOS zero page. Some of it is **state** that the BIOS keeps between calls (`TOCKS`, `RAM_SIZE`, `BASIC_STARTED`,
-  `MACHINE_CONFIG`, the BRK vector, `SD_TYPE`), and some is **volatile**: any BIOS call may change it, so do not keep anything there (`PTR_TX`,
-  `GETLINE_FLAGS`, the WozMon, Intel HEX and register print variables). `PTR_TX` is the one a program meets: it is an input of `BIOS_SERIAL_STR`
+- **Zero page:** the routines use the BIOS zero page. Some of it is state that the BIOS keeps between calls, and some is volatile: any BIOS call may change it,
+  so do not keep anything there. The map marks each variable. `PTR_TX` is the one a program meets: it is an input of `BIOS_SERIAL_STR`
   and `BIOS_IHEX_SAVE`, and the BIOS changes it when it prints its own messages (the Intel HEX routines do). Set it before every call that uses
-  it and do not expect it to be as you left it. See [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
+  it and do not expect it to be as you left it. The addresses are in [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
 
 ### Reference
 
@@ -184,7 +183,7 @@ defined. In this BIOS:
 | `BIOS_SERIAL_NIBBLE` | A = value, only the low 4 bits | A = the digit sent | X, Y | | 1 | Sends one hex digit, 0-9 and A-F. |
 | `BIOS_OUT_CRLF` | | | A, X, Y | | 4 | Sends CR and LF. |
 | `BIOS_SERIAL_GETLINE` | A = `GETLINE_*` flags (0 = defaults). X = prompt character if `GETLINE_PROMPT` | `IN_BUF` = the line, null-terminated. Y = its length (0-127) | X | | 6 | Waits for CR. Uses all of `IN_BUF` (128 bytes). A and Y change, A is not a result. |
-| `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **clear = the line was run** (an `R` or `S` that ended counts, and an `L` that loaded). **Set = bad input**, the rest of the line is ignored, **or an `L` with a checksum error** | 14 + the program for `R` | Uses `$24-$2D`. `I` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. The carry the program of an `R` leaves is not passed on: it is clear. |
+| `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **clear = the line was run** (an `R` or `S` that ended counts, and an `L` that loaded). **Set = bad input**, the rest of the line is ignored, **or an `L` with a checksum error** | 14 + the program for `R` | Uses the WozMon zero page variables. `I` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. The carry the program of an `R` leaves is not passed on: it is clear. |
 | `BIOS_IHEX_LOAD` | the stream, typed on the terminal | | none | **clear = loaded** (after the EOF record). **Set = checksum error** | 5 | Waits for the EOF record. Prints `Paste Intel HEX..`, and `OK` or `CKSUM ERR`. After an error it discards what is still arriving until the line has been quiet for about 100 ms. The records before the error, and the data of that record, are in memory. `PTR_TX` changes. |
 | `BIOS_IHEX_SAVE` | `PTR_TX` = first address. A (low), X (high) = last address, inclusive | | none | **clear** (it cannot fail) | 10 | `PTR_TX` changes. If the last address is below the first, only the EOF record is sent. |
 | `BIOS_GET_TOCKS` | | A = low, X = middle, Y = high byte of the 10 ms counter | | | 1 | Without a VIA the counter does not run and reads 0. I flag kept. |
@@ -208,7 +207,7 @@ The on board serial port is the 68B50 ACIA at IO_8 ($7F70), set to 8-N-1 at 2880
 | `BIOS_SERIAL_OUT` | Waits for the transmitter to be empty and sends A. A, X and Y are preserved. |
 | `BIOS_SERIAL_IN` | Reads a byte if there is one and echoes it. Carry clear = byte in A, set = nothing received. |
 | `BIOS_SERIAL_POLL` | The same without the echo. For programs that poll the keyboard and echo on their own. |
-| `BIOS_SERIAL_STR` | Sends the null-terminated string at `PTR_TX` ($E7-$E8). Y is not preserved. |
+| `BIOS_SERIAL_STR` | Sends the null-terminated string at `PTR_TX`. Y is not preserved. |
 | `BIOS_SERIAL_HEX` | Sends A as two ASCII hex digits. |
 | `BIOS_SERIAL_NIBBLE` | Sends the low nibble of A as one ASCII hex digit (0-9, A-F). The high nibble is ignored. A holds the digit on return, X and Y are preserved. This is WozMon's `PRHEX`. |
 | `BIOS_OUT_CRLF` | Sends CR + LF. All registers are preserved. |
@@ -256,14 +255,14 @@ supported, the LF is ignored and the line never ends. Set the terminal to send C
 ## Jiffy clock
 
 When the VIA is found, VIA1 Timer 1 interrupts every ~10 ms and `irq_handler` counts the ticks in
-the 3-byte `TOCKS` ($E0-$E2). Use `BIOS_GET_TOCKS` to read it: the interrupt can change `TOCKS`
+the 3-byte `TOCKS` counter. Use `BIOS_GET_TOCKS` to read it: the interrupt can change `TOCKS`
 between two reads of its bytes, so reading the bytes yourself can give a value that is off by 256
 ticks. The routine reads the three bytes with interrupts masked and keeps your interrupt state.
 Without a VIA the clock does not run and reads 0.
 
 ## Machine configuration byte
 
-`BIOS_MACHINE_CONFIG` ($EA, zero page) has one bit per peripheral, set when the BIOS found and
+`BIOS_MACHINE_CONFIG` (in zero page) has one bit per peripheral, set when the BIOS found and
 initialized it. The reset clears it, so only what is really there is set. Programs can read it
 to see what the machine has. The bit names are in `bios_jumptable.inc`:
 
@@ -344,8 +343,8 @@ expand BASIC or to build a command interpreter).
   line in `IN_BUF`.
 - **Output:** carry clear = the line was run, to its end (an `R` or `S` command that ended counts too, and an `L` that loaded).
   Carry set = the line has something that is not a command or a hex number and the rest of it is ignored, or an `L` command ended with a checksum error.
-- A, X and Y are not preserved. It uses the WozMon zero page variables ($24-$2D, with `WOZ_LINE`, the
-  address of the line, at $2C-$2D).
+- A, X and Y are not preserved. It uses the WozMon zero page variables (`WOZ_LINE` holds the
+  address of the line), see [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
 - The `I` and `K` commands jump away and do not return.
 
 ```asm
@@ -364,7 +363,7 @@ The monitor `L` and `S` commands are also in the jump table, so a program can lo
 - `BIOS_IHEX_LOAD`: prints `Paste Intel HEX..`, loads the stream the terminal sends (each record goes to the address it carries) and prints `OK`
   at the EOF record, or `CKSUM ERR` for a record with a bad checksum (the bytes of the records before it, and of that one, are in memory by then).
   Carry is clear after `OK` and set after `CKSUM ERR`. A, X and Y are not preserved.
-- `BIOS_IHEX_SAVE`: `BIOS_PTR_TX` ($E7-$E8) = the first address, A (low) and X (high) = the last address, inclusive. It sends 16-byte records
+- `BIOS_IHEX_SAVE`: `BIOS_PTR_TX` = the first address, A (low) and X (high) = the last address, inclusive. It sends 16-byte records
   and the EOF record. A, X and Y are not preserved.
 
 ```asm
@@ -388,7 +387,7 @@ The BASIC `LOAD` and `SAVE` statements use these two routines, over the serial p
 
 ## BRK vector
 
-A `BRK` instruction goes through `BIOS_BRK_VECTOR` ($EC-$ED in zero page, low byte first). The IRQ handler checks the B flag of the
+A `BRK` instruction goes through `BIOS_BRK_VECTOR` (2 bytes in zero page, low byte first). The IRQ handler checks the B flag of the
 pushed status: for a `BRK` it gives A, X and Y back and does `JMP (BRK_VECTOR)`, so the handler is entered with the registers and
 the stack (P, PCL, PCH on top) exactly as they were at the `BRK`. A hardware interrupt (the 10 ms tick) takes the old path.
 
@@ -416,14 +415,9 @@ Its memory map, zero page use and how it is built are in [krusader/README.md](..
 
 ## Zero page
 
-All zero page variables are declared in `zeropage.s` with `.res`, not as equates in
-`defines_simple6502.s`. Each block has a fixed address and a build-time check, so a
-block that grows into its neighbour (or into the range reserved for BASIC) fails the
-build. The full map, with the BASIC variables, is in [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
-
-The BIOS variables are **state** (kept between calls: `TOCKS`, `RAM_SIZE`, `BASIC_STARTED`, `MACHINE_CONFIG`, the BRK vector, `SD_TYPE`) or **volatile**
-(any BIOS call may change them: `PTR_TX`, `GETLINE_FLAGS`, and the WozMon, Intel HEX and register print variables). The map marks each one.
-Do not keep anything of yours in a volatile variable, and set `PTR_TX` before every call that takes it.
+All zero page variables are declared in `zeropage.s` with `.res`, not as equates in `defines_simple6502.s`. The map of the whole zero page, with the
+addresses, who uses what, and which BIOS variables are state and which are volatile, is in [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md). It is the only place that lists
+them, the rest of the documentation links to it.
 
 ## Building and burning
 

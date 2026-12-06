@@ -37,8 +37,8 @@ Three `JMP`s at the start of the `MONITOR` region ($FF00). They are fixed addres
 The monitor itself is in $FF09-$FFCA of the `MONITOR` region ($FF00-$FFF9), with the entry points. The commands (`R`, `L`, `S`, `I`, `K`) and the
 banner do not fit there, they are in their own segment `WOZCMD`, which the linker puts in the BIOS area of the ROM, right after the BIOS code.
 
-Its variables (`XAML` to `MODE` and `WOZ_LINE`, $24-$2D) are in `../zeropage.s`, and they are volatile: the BIOS Intel HEX routines use the same
-bytes. The line it runs is read into `IN_BUF` ($0200).
+Its variables (`XAML` to `MODE` and `WOZ_LINE`) are in `../zeropage.s` and in the [zero page map](../docs/ZEROPAGE_MAP.md), and they are volatile: the BIOS
+Intel HEX routines use the same bytes. The line it runs is read into `IN_BUF` ($0200).
 
 ## What the BIOS does for it
 

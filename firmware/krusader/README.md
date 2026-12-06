@@ -92,22 +92,17 @@ The sample programs in the manual call `JSR $FFEF`. Here call `BIOS_SERIAL_OUT` 
 
 ## Zero page
 
-`zeropage.inc` is `zeropage.asm` with the global symbol table pointers moved from $E9-$EE to $5C-$61. The BIOS has
-`BASIC_STARTED` and `MACHINE_CONFIG` at $E9-$EA, `GETLINE_FLAGS` at $EB and the BRK vector at $EC-$ED. Krusader's variables
-overlap WozMon ($24-$2D), Intel HEX ($30-$35), the register print scratch ($40-$46) and BASIC ($4A-$DD), none of which run
-at the same time. The IOBUF at $00 is also used by the POST fault beacon, which only writes it when the POST fails. Two
-asserts check that no Krusader variable is in $E0-$EF. The full map is in `../docs/ZEROPAGE_MAP.md`.
+Krusader's zero page use, where it overlaps the BIOS, WozMon and BASIC, and why that is safe, is in the Krusader section of
+[../docs/ZEROPAGE_MAP.md](../docs/ZEROPAGE_MAP.md). `zeropage.inc` is `zeropage.asm` with the global symbol table pointers moved so they do not
+collide with the BIOS variables, and asserts in it check that no Krusader variable is in the BIOS block.
 
-Krusader overwrites BASIC's variables in $4A-$61, which include the jump vectors BASIC set up at its cold start, so a BASIC warm
-start after Krusader would crash. `KENTRY` clears `BASIC_STARTED`, so the monitor `I` command **cold starts** BASIC after
-Krusader. The Krusader source is not affected by that: the BASIC cold start does not clear RAM.
-
-The `!` command runs WozMon's parser in the middle of a Krusader session. The parser uses $24-$2D, and Krusader
-uses $29-$2D only while it assembles or searches a table, so it does no harm between commands.
+What it means in use: Krusader overwrites some of BASIC's variables, so a BASIC warm start after Krusader would crash. `KENTRY` clears
+`BASIC_STARTED`, so the monitor `I` command **cold starts** BASIC after Krusader. The Krusader source is not affected by that: the BASIC cold
+start does not clear RAM. The `!` command runs WozMon's parser in the middle of a Krusader session, which does no harm between commands.
 
 ## BRK and the debugger
 
-The BIOS IRQ handler jumps through `BIOS_BRK_VECTOR` ($EC) for a `BRK`. Krusader's entry sets it to `KBRK` (`rom.asm`),
+The BIOS IRQ handler jumps through `BIOS_BRK_VECTOR` for a `BRK`. Krusader's entry sets it to `KBRK` (`rom.asm`),
 which goes to `DEBUG` when `RUNFLAG` is set (a program started from Krusader is running) and returns with `RTI` otherwise,
 as the BIOS does by default. Leaving Krusader does not restore the vector: it keeps behaving as the default unless
 `RUNFLAG` is still set.
