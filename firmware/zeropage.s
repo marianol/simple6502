@@ -7,6 +7,11 @@
 ; See docs/ZEROPAGE_MAP.md for the full map with the BASIC variables.
 ; Zero page that is not declared here is scratch, free for any program to use.
 ;
+; The BIOS variables are of two kinds. STATE is kept between calls: TOCKS, RAM_SIZE, the RX pointers, BASIC_STARTED,
+; MACHINE_CONFIG and BRK_VECTOR. VOLATILE is scratch that any BIOS call may change, nobody can rely on it being preserved:
+; PTR_TX (also an input of BIOS_SERIAL_STR and BIOS_IHEX_SAVE: set it before each call), GETLINE_FLAGS, and the WozMon,
+; Intel HEX and register print blocks. Each variable below says which it is.
+;
 ; Layout rules:
 ;  - Each block is anchored with .org at a FIXED address and its variables
 ;    follow each other with .res. Do not move a block: programs (and the jump
@@ -60,6 +65,8 @@ YSAV:                   ; Used to see if hex value is given
   .res 1
 MODE:                   ; $00=XAM, $7F=STOR, $AE=BLOCK XAM
   .res 1
+WOZ_LINE:               ; Address of the line WOZ_RUNLINE is running (BIOS_WOZ_RUNLINE)
+  .res 2
 .assert * <= $30, error, "zero page: WozMon block runs into the Intel HEX variables"
 
 ; ----------------------------------------------------------------------------
@@ -126,15 +133,20 @@ PTR_RD_RX_BUF:          ; RX Read Buffer Pointer
   .res 1
 PTR_WR_RX_BUF:          ; RX Write Buffer Pointer
   .res 1
-PTR_TX:                 ; Transmit string pointer (used by BIOS_SERIAL_STR)
+PTR_TX:                 ; VOLATILE. Transmit string pointer (input of BIOS_SERIAL_STR), start address of BIOS_IHEX_SAVE.
+                        ; The BIOS changes it when it prints its own messages: set it before every call
 PTR_TX_L:
   .res 1
 PTR_TX_H:
   .res 1
 BASIC_STARTED:          ; non-zero once BASIC has been cold started. The BIOS reset clears it and
-  .res 1                ; BASIC's cold start sets it. The monitor X command warm starts BASIC only
+  .res 1                ; BASIC's cold start sets it. The monitor I command warm starts BASIC only
                         ; if it is set, because a warm start needs what the cold start sets up.
 MACHINE_CONFIG:         ; One bit per peripheral, set when the BIOS found and initialized it. The BIOS
   .res 1                ; reset clears it. Programs may read it, the bits are BIOS_CFG_* in bios_jumptable.inc.
+GETLINE_FLAGS:         ; VOLATILE. Option flags of the serial_getline call in progress (GETLINE_* in bios_jumptable.inc).
+  .res 1                ; Set from A on every call, only meaningful while serial_getline runs.
+BRK_VECTOR:             ; Where the IRQ handler jumps when the interrupt is a BRK. The reset points it at an
+  .res 2                ; RTI. A program with its own BRK handler (Krusader) puts the address here.
 .assert * <= $100, error, "zero page: BIOS system block runs past the end of the zero page"
 .assert TOCKS > BASIC_ZP_END, error, "zero page: BIOS system block overlaps the BASIC variables"

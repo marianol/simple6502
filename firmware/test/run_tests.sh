@@ -3,19 +3,23 @@
 # run_tests.sh - Build the BIOS and run the sim65 tests in this folder.
 #
 # Usage:   ./run_tests.sh [name ...]
-#   name   Run only name_test.s (for example "via_ports"). Default: every *_test.s here.
+#   name   Run only name_test.s (for example "via_ports"), or "serial" for the py65 tests
+#          (serial_tests.py). Default: every *_test.s here and the serial tests.
 #
 # Environment:
 #   TEST_ROM=file   Use this 32K ROM image instead of building the BIOS (to test a ROM you built
-#                   some other way, or one you patched on purpose to see a test fail).
+#                   some other way, or one you patched on purpose to see a test fail). The serial
+#                   tests need the full ROM (BIOS + BASIC + Krusader), make_rom.sh builds it.
 #
-# Each test is assembled with ca65, linked with test_ram.cfg and run in sim65 with the ROM at $8000.
-# The BIOS is built in a temporary folder, nothing in out/ is touched. Exit code: 0 = all passed.
+# Each *_test.s is assembled with ca65, linked with test_ram.cfg and run in sim65 with the ROM at $8000.
+# The serial tests (serial_tests.py) need a key to be typed, which sim65 cannot do. They run the full ROM
+# in py65 (pip install py65), if it is installed, else they are skipped.
+# The ROMs are built in a temporary folder, nothing in out/ is touched. Exit code: 0 = all passed.
 
 set -o nounset
 
 if [[ "${1-}" =~ ^-*h(elp)?$ ]]; then
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
 fi
 
@@ -50,32 +54,43 @@ make_image() {  # test.bin rom.bin out.img
     } > "$3"
 }
 
-if [ -n "${TEST_ROM-}" ]; then
-    rom="$TEST_ROM"
-    [ -f "$rom" ] || { echo "Error: TEST_ROM '$rom' not found." >&2; exit 2; }
-    echo "Using the ROM image $rom"
+run_serial=0
+names=()
+if [ $# -eq 0 ]; then
+    run_serial=1
 else
-    rom="$tmp/rom.bin"
-    echo "Building the BIOS..."
-    ca65 --cpu 65C02 -I "$fw" -o "$tmp/BIOS.o" "$fw/BIOS.s" &&
-    ld65 -C "$fw/simple6502.cfg" "$tmp/BIOS.o" -o "$rom" || { echo "BIOS build failed." >&2; exit 2; }
+    for n in "$@"; do
+        if [ "$n" = "serial" ]; then run_serial=1; else names+=("$n"); fi
+    done
 fi
-if [ "$(file_size "$rom")" -ne 32768 ]; then
-    echo "Error: the ROM image must be 32768 bytes." >&2
-    exit 2
-fi
-
 tests=()
 if [ $# -eq 0 ]; then
     for f in "$here"/*_test.s; do [ -f "$f" ] && tests+=("$f"); done
 else
-    for n in "$@"; do tests+=("$here/${n%_test}_test.s"); done
+    for n in "${names[@]+"${names[@]}"}"; do tests+=("$here/${n%_test}_test.s"); done
 fi
-[ ${#tests[@]} -gt 0 ] || { echo "No tests found." >&2; exit 2; }
+[ ${#tests[@]} -gt 0 ] || [ "$run_serial" -eq 1 ] || { echo "No tests found." >&2; exit 2; }
+rom=""
+if [ ${#tests[@]} -gt 0 ]; then
+    if [ -n "${TEST_ROM-}" ]; then
+        rom="$TEST_ROM"
+        [ -f "$rom" ] || { echo "Error: TEST_ROM '$rom' not found." >&2; exit 2; }
+        echo "Using the ROM image $rom"
+    else
+        rom="$tmp/rom.bin"
+        echo "Building the BIOS..."
+        ca65 --cpu 65C02 -I "$fw" -o "$tmp/BIOS.o" "$fw/BIOS.s" &&
+        ld65 -C "$fw/simple6502.cfg" "$tmp/BIOS.o" -o "$rom" || { echo "BIOS build failed." >&2; exit 2; }
+    fi
+    if [ "$(file_size "$rom")" -ne 32768 ]; then
+        echo "Error: the ROM image must be 32768 bytes." >&2
+        exit 2
+    fi
+fi
 
 passed=0
 failed=0
-for src in "${tests[@]}"; do
+for src in "${tests[@]+"${tests[@]}"}"; do
     [ -f "$src" ] || { echo "FAIL $(basename "$src" .s): no such test"; failed=$((failed + 1)); continue; }
     name="$(basename "$src" .s)"
 
@@ -114,5 +129,31 @@ for src in "${tests[@]}"; do
     fi
 done
 
+if [ "$run_serial" -eq 1 ]; then
+    if ! python3 -c 'import py65' >/dev/null 2>&1; then
+        echo "SKIP serial_tests: py65 is not installed (pip install py65)"
+    else
+        if [ -n "${TEST_ROM-}" ]; then
+            full="$TEST_ROM"
+        else
+            full="$tmp/full.bin"
+            echo "Building the full ROM..."
+            ca65 --cpu 65C02 -I "$fw" -o "$tmp/F_BIOS.o" "$fw/BIOS.s" &&
+            ca65 --cpu 65C02 -I "$fw" -o "$tmp/F_WOZMON.o" "$fw/wozmon/wozmon.s" &&
+            ca65 -I "$fw" -I "$fw/basic" -o "$tmp/F_BASIC.o" "$fw/basic/msbasic.s" &&
+            ca65 --cpu 65C02 -I "$fw" -I "$fw/krusader" -o "$tmp/F_KRUSADER.o" "$fw/krusader/krusader.asm" &&
+            ld65 -C "$fw/simple6502.cfg" "$tmp/F_BIOS.o" "$tmp/F_WOZMON.o" "$tmp/F_BASIC.o" "$tmp/F_KRUSADER.o" -o "$full" ||
+                { echo "The full ROM build failed." >&2; exit 2; }
+        fi
+        if ROM="$full" python3 -W ignore "$here/serial_tests.py" >"$tmp/serial.log" 2>&1; then
+            echo "PASS serial_tests ($(grep -E '^Ran ' "$tmp/serial.log" | head -1))"
+            passed=$((passed + 1))
+        else
+            echo "FAIL serial_tests:"
+            tail -40 "$tmp/serial.log" | sed 's/^/    /'
+            failed=$((failed + 1))
+        fi
+    fi
+fi
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

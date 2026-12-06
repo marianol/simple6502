@@ -39,7 +39,7 @@ I made the PCBs for Revision 1.6 on PCBWay.
 **Revision 1.6:**
 
 - PCB built and tested.
-- BIOS 0.0.1 working on Rev 1.6. Minimal BIOS routines to control the ACIA
+- BIOS 0.13.0 working on Rev 1.6, tested on the board. Serial (ACIA) routines and line input, WozMon with a `\` prompt, Intel HEX load/save, MS BASIC, VIA port routines and a public jump table. See [firmware/](firmware/README.md).
 
 ## Memory Map
 
@@ -50,6 +50,8 @@ IO lines  $\overline{IO\textunderscore01}$ and $\overline{IO\textunderscore02}$ 
 I should have mapped some IO on Zero Page for ease of programming and fast IO, but that is left for another revision, since is too convoluted with gates and better suited for a PAL/GAL. 
 
 ### Address Space
+The ROM and RAM are broken down in the [BIOS manual](firmware/docs/BIOS_MANUAL.md#memory-map).
+
 
 - 0x0000 - 0x7EFF : RAM 32K - 256 bytes (31.75k)
 - 0x7F00 - 0x7F0F : IO_1 > SLOT 1
@@ -83,5 +85,6 @@ Exposed in the connector are:
 ## Licence
 
 Licenced under CERN Open Hardware licence CERN-OHL-S v2, see CERN-OHL-S-v2.txt
+That is the license of the hardware. The firmware has its own licenses (3-clause BSD for the BIOS, and the licenses of the code it includes), see the [License section of the firmware README](firmware/README.md#license).
 
 (c) 2023-2024 Mariano Luna. All rights reserved

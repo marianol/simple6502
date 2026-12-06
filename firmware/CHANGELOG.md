@@ -5,6 +5,161 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.0]
+### Changed
+- **The monitor command that starts BASIC is `I` now (the interpreter), it was `X`.** `X` is not a command any more. The commands are `R`, `L`, `S`, `I`
+  and `K`: none of them is a hex digit (A-F), so a command never clashes with an address. Everything that said the `X` command (the BASIC warm start
+  flag, Krusader, the docs) says `I`.
+## [0.17.1]
+### Changed
+- **WozMon is a module of the ROM now**, like BASIC and Krusader: it is in its own folder, `wozmon/` (`wozmon.s`, `make_simple6502.sh`, `README.md`),
+  assembles on its own and is linked by `make_rom.sh`. It was `wozmon_sbc.s`, included by `BIOS.s`.
+  - It uses the BIOS only through the jump table. The command decoder (`cmd_dispatch`, `R`, `L`, `S`, `X`, `K`) moved from `BIOS.s` into it, and its
+    output goes through `BIOS_SERIAL_OUT`, `BIOS_SERIAL_HEX` and `BIOS_OUT_CRLF` instead of writing to the ACIA with a delay loop. The `S` command
+    calls `BIOS_IHEX_SAVE`.
+  - Three fixed entry points at the start of its ROM region, like BASIC's: `WOZMON_COLD_START` ($FF00, the BIOS reset, prints the banner),
+    `WOZMON_START` ($FF03, `BIOS_MONITOR`) and `WOZMON_RUNLINE_START` ($FF06, `BIOS_WOZ_RUNLINE`), in `bios_jumptable.inc`, checked by asserts in
+    `wozmon.s`. The `WOZHEADER` segment is new in `simple6502.cfg`.
+  - The commands and the banner (`WOZCMD`, 82 bytes) do not fit in the 250 bytes of the `MONITOR` region and are linked in the BIOS area, after the BIOS code.
+- The ABI does not change. The only visible difference: `BIOS_WOZ_RUNLINE` with an `S` command uses 2 more bytes of stack (14 + the program of an `R`).
+### Tested
+- The serial tests (76) pass unchanged except for the address they examine ($FF00 now holds a `JMP`).
+## [0.17.0]
+### Changed
+- **The carry convention**, stated in the manual, `bios_jumptable.inc` and `bios_header.s`: the routines use the carry like the Apple II ROM, ProDOS and
+  the Commodore KERNAL. Carry set (`SEC`, `BCS`) is an error, a failure or a done / end / nothing there condition. Carry clear (`CLC`, `BCC`) is success
+  or normal continuation. A routine that cannot fail leaves the carry undefined.
+- This changes three routines (the VIA routines and `BIOS_IHEX_LOAD` already followed it). **Programs that call them need the branch flipped:**
+  - `BIOS_SERIAL_IN` and `BIOS_SERIAL_POLL`: carry is now clear when a byte arrived and set when there is none (it was the other way round).
+  - `BIOS_WOZ_RUNLINE`: carry is now clear when the line was run and set for bad input (it was the other way round).
+  The callers in this repository are changed: BASIC (`MONRDKEY`, `MONRDKEY2` and the Ctrl-C check `ISCNTC`), Krusader (`GETKEY`, which still returns
+  C=1 for a key to Krusader), and WozMon's loop.
+- The monitor `L` command, and so `BIOS_WOZ_RUNLINE` with an `L`, passes the carry of the load on: it is set for a checksum error. The `R` and `S` commands
+  return carry clear (the carry the program of an `R` leaves is not passed on). The monitor shows a `?` after an `L` with a checksum error.
+- `BIOS_IHEX_SAVE` returns carry clear.
+- Krusader's region has 3 bytes free (it was 5).
+### Tested
+- The serial tests (76 now) check the carry of every routine that sets it, in both directions, against the convention, and BASIC's Ctrl-C and
+  Krusader's keyboard through the flipped routines. 10 of them fail against the 0.16.0 ROM.
+## [0.16.0]
+### Added
+- `BIOS_SERIAL_WAIT` ($8045, slot 23): wait for a byte from serial, no echo (a blocking read). A = the byte, X and Y preserved.
+- `BIOS_VERSION` ($8048, slot 24): A = major, X = minor, Y = patch. The numbers are `VERSION_MAJOR`, `VERSION_MINOR` and
+  `VERSION_PATCH` in `BIOS.s`, and the banner text is built from them.
+- The manual has a **Calling conventions and routine reference** section: for every routine the input, the output, the registers it preserves,
+  the meaning of the carry, the stack it uses, and the rules for the other flags (undefined, decimal mode must be off, the I flag is not changed).
+  `BIOS_LOAD` and `BIOS_SAVE` are documented as reserved for the SD card: do not call.
+- The zero page map marks each BIOS variable as `BIOS state` (kept between calls) or `BIOS volatile` (any BIOS call may change it, for example `PTR_TX`),
+  also in `zeropage.s` and the manual.
+### Changed
+- `BIOS_IHEX_LOAD` discards what is still arriving after a checksum error, until the line has been quiet for about 100 ms. Before, the rest of a
+  pasted file reached whatever read the keyboard next (BASIC printed a syntax error for each line).
+### Tested
+- `test/serial_tests.py` has 72 tests that run the complete ROM in py65 with a simulated ACIA console, for what sim65 cannot do (it has no input).
+  They cover `serial_getline` (all the flags and keys), `serial_out_nibble` and `serial_out_hex`, the Intel HEX routines (save ranges, load, noise between
+  records, bad checksum and what follows it, round trip), `BIOS_WOZ_RUNLINE` and the monitor commands, the BRK vector (default and custom handler),
+  the timer interrupt and `TOCKS`, `BIOS_SERIAL_WAIT` and `BIOS_VERSION`, Krusader (cold and warm start, assemble and run, `S` and `O`, `H`, the mini-monitor,
+  the `X` command after `K`) and BASIC `SAVE` and `LOAD`. A contract test checks what the manual says about each routine: the registers it preserves, the
+  meaning of the carry, the interrupt and decimal flags, and the stack it uses. `test/run_tests.sh` builds the full ROM and runs them when py65 is installed.
+  Run against the 0.13.0 ROM, 23 of the first 61 fail, as they should.
+## [0.15.0]
+### Added
+- BASIC `LOAD` and `SAVE` work over the serial port as Intel HEX, using `BIOS_IHEX_LOAD` and `BIOS_IHEX_SAVE` (`basic/loadsave.s`).
+  They take no file name. `SAVE` sends the program text as Intel HEX, `LOAD` loads a pasted file, fixes the line links, clears the
+  variables and prints `READY.`. With a checksum error the program is cleared.
+### Changed
+- `BIOS_IHEX_LOAD` (`load_ihex`) returns carry clear after `OK` and carry set after `CKSUM ERR`. The monitor `L` command ignores it.
+- `BIOS_LOAD` and `BIOS_SAVE` are no longer called by BASIC. They stay reserved for the SD card, and they are still stubs.
+### Tested
+- In a 6502 simulator (py65) with a simulated ACIA: `SAVE`, `NEW`, `LOAD` of the captured stream, `LIST` and `RUN` give the same program and
+  results, an empty program, and a record with a bad checksum (`CKSUM ERR`, then the program is cleared and BASIC keeps working).
+  Not run on the board.
+## [0.14.0]
+### Added
+- Krusader, the editor, symbolic assembler, disassembler and debugger by Ken Wessen, is built into the ROM at
+  $CC00-$DBFF (`krusader/`, the portable version from <https://github.com/marianol/krusader>). The monitor command
+  `K` starts it, and so does `BIOS_KRUSADER` (jump table slot 20, $803C). `$` in Krusader goes back to WozMon, and its
+  `!` command runs a WozMon line (through `BIOS_SERIAL_GETLINE` and `BIOS_WOZ_RUNLINE`). The first `K` after a reset
+  is a cold start (banner, empty source, it writes only the $00 at $2000). Every other `K` is a warm start that writes
+  nothing to memory: you can leave to WozMon or BASIC and come back to the same source and assembled code, and use
+  Krusader as a disassembler on anything in memory. The source is at $2000, `M` shows its range. See `krusader/README.md`.
+- Krusader shell command `H` lists the commands (help). The Krusader ROM region is now full, 5 bytes are free.
+- Krusader shell commands `S` (save the source as Intel HEX) and `O` (open: load it back), so the source can be saved and loaded without
+  the monitor and its addresses. The generic `krusader.asm` can take commands from the platform (`PLATFORM_CMDS`).
+- `BIOS_IHEX_LOAD` ($803F, slot 21) and `BIOS_IHEX_SAVE` ($8042, slot 22): the monitor `L` and `S` commands as jump table routines.
+  `BIOS_IHEX_SAVE` takes the first address in `BIOS_PTR_TX` and the last one in A (low) / X (high). `BIOS_PTR_TX` ($E7) is in
+  `bios_jumptable.inc`, checked by an assert.
+- BRK vector: `BIOS_BRK_VECTOR` ($EC-$ED, zero page, `BRK_VECTOR` in `zeropage.s`). The IRQ handler checks the B flag of
+  the pushed status and, for a `BRK`, gives A, X and Y back and jumps through the vector, so the handler gets the
+  registers and the stack as they were at the `BRK`. The reset points it at `brk_default`, an `RTI`, so a `BRK`
+  returns as before until a program sets its own handler. A hardware interrupt takes the old path, with 4 more
+  instructions (about 11 cycles) in the 10 ms tick.
+- `BIOS_IN_BUF` ($0200) and `BIOS_BASIC_STARTED` ($E9) in `bios_jumptable.inc`, checked against `IN_BUF` and
+  `BASIC_STARTED` by asserts in `bios_header.s`, so Krusader has no private copy of them.
+- `krusader/make_simple6502.sh` builds Krusader on its own.
+### Changed
+- The `ROM` region in `simple6502.cfg` is $8000-$CBFF (it was $8000-$DBFF), and a new `KRUSADER` region has $CC00-$DBFF.
+  The BIOS uses about 1.2 KB of the 19 KB.
+- `make_rom.sh` assembles Krusader too, and links BIOS, BASIC and Krusader.
+- Krusader overwrites the BASIC variables, so its entry clears `BASIC_STARTED`: the `X` command cold starts BASIC after it.
+### Tested
+- In a 6502 simulator (py65) with a simulated ACIA, with the complete ROM: `K` from WozMon, entering, listing, assembling and
+  running a program that prints through `BIOS_SERIAL_OUT`, `D`, leaving to WozMon and BASIC and coming back with the source
+  intact, saving the source with `S` and loading it back with `O`, a `BRK` into the mini-monitor and `R` back to the shell,
+  the mini-monitor and shell `!` commands, `$` to WozMon, `K` again, `X` to BASIC after Krusader (cold start), and a `BRK`
+  in a program without Krusader (returns). The BIOS tests (`test/run_tests.sh`) pass, and BASIC alone still builds and
+  matches its reference image. Not run on the board.
+## [0.13.0]
+### Added
+- `BIOS_WOZ_RUNLINE` (jump table slot 19, $8039): runs the WozMon command line at the address in A (low) and
+  X (high). The line must be null-terminated, in upper case and shorter than 255 characters. C=1 when the
+  line was run (an R, L or S command that ended counts too), C=0 for bad input (the rest of the line is
+  ignored). A, X and Y are not preserved. The X and K commands do not return. It uses the new zero page
+  pointer `WOZ_LINE` ($2C-$2D).
+- `GETLINE_PROMPT` ($20) flag for `serial_getline`: X is a prompt character that is printed at the start of
+  every line, also after ESC restarts it. X is preserved.
+- `WOZ_EXIT` in `BIOS.s`: the end of the R, L and S monitor commands. It drops the return address of
+  `cmd_dispatch` and returns from `WOZ_RUNLINE`.
+### Changed
+- WozMon reads its lines with `serial_getline` (upper case, with the prompt) and runs them with `WOZ_RUNLINE`.
+  The line input code of WozMon is gone and the `WOZMON` segment is 25 bytes smaller ($D5, it was $EE).
+- Every WozMon line starts with a `\` prompt, on the same line as the typed text. A line with something that
+  is not a command or a hex number prints `?` and then the next prompt.
+- ESC cancels the line with `*` and a new prompt (the BIOS routine), BS and DEL erase on screen, and a line
+  longer than 127 characters rings the bell and drops the extra characters.
+- After the R, L and S commands the monitor goes straight to the next prompt, with no extra `\` line.
+### Notes
+- Tested in a 6502 simulator (py65) with a simulated ACIA: examine, store, block examine, bad input, ESC,
+  backspace, lower case input and the R command in the monitor, and `BIOS_WOZ_RUNLINE` called through the
+  jump table with the line at different addresses. The L, S, X and K commands were not tested in the simulator.
+- Tested on the board (rev 1.6): works as expected.
+- An empty line leaves a blank line before the next prompt, because `serial_getline` starts a line with CR+LF.
+## [0.12.1]
+### Added
+- `serial_out_nibble`, public as `BIOS_SERIAL_NIBBLE` (jump table slot 18, $8036): transmits the low nibble
+  of A as one ASCII hex digit (0-9, A-F). The high nibble is ignored. A holds the digit on return, X and Y
+  are preserved.
+### Changed
+- `serial_out_hex` sends its high nibble through `serial_out_nibble` and falls into it for the low nibble,
+  replacing the duplicated conversion code.
+### Tested
+- In a 6502 simulator (py65): `serial_out_nibble` for $00, $09, $0A, $0F, $F3 and $AB, and `serial_out_hex`
+  for $00, $3F, $A5 and $FF. Not run on the board.
+## [0.12.0]
+### Added
+- `serial_getline`, public as `BIOS_SERIAL_GETLINE` (jump table slot 17, $8033): reads a line from serial
+  into `IN_BUF` (null-terminated, CR ends the line, Y = length 0..127), for command interpreters.
+  BS and DEL erase the character on screen (BS, SPACE, BS), ESC cancels the line and starts over,
+  other control characters are ignored, and a Bell is sent when the buffer is full.
+- Option flags in A: `GETLINE_NOECHO` ($80, no echo, for passwords) and `GETLINE_UPPER` ($40, a-z stored
+  and echoed as A-Z). A = 0 gives the defaults. The flags are kept in the new zero page byte
+  `GETLINE_FLAGS` ($EB).
+- `IN_BUF` (WozMon input buffer, $0200), `BUF_LEN` and `BEL` in `defines_simple6502.s`.
+### Changed
+- The WozMon input buffer `IN` is now `IN_BUF`, declared in `defines_simple6502.s`.
+### Notes
+- A terminal must send CR or CR+LF on Enter. A terminal that sends only LF is not supported.
+- Tested in a 6502 simulator (py65) with a simulated ACIA. Not run on the board.
 ## [0.11.1]
 
 ### Changed

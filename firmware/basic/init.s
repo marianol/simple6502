@@ -200,7 +200,7 @@ L4192:
         sta     GORESTART+1             ; GORESTART now jumps to RESTART (the READY prompt)
         sty     GORESTART+2
         lda     #$01
-        sta     BASIC_STARTED           ; ADDED: BASIC is set up, the monitor X command may warm start it
+        sta     BASIC_STARTED           ; ADDED: BASIC is set up, the monitor I command may warm start it
         jmp     (GORESTART+1)           ; go to RESTART
 
 

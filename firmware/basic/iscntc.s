@@ -7,7 +7,7 @@
 ; Any other character received is discarded.
 ISCNTC:
         jsr     BIOS_SERIAL_POLL
-        bcc     @NOTHING        ; no byte received
+        bcs     @NOTHING        ; carry set: no byte received
         cmp     #$03            ; Control-C?
         beq     @STOPIT
 @NOTHING:

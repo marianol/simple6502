@@ -6,7 +6,10 @@
 .setcpu "65C02"                 ; That's what we got
 .debuginfo +
 
-.define VERSION "0.11.1"        ; Define the version number
+VERSION_MAJOR = 0               ; The version number. BIOS_VERSION returns these three numbers
+VERSION_MINOR = 18
+VERSION_PATCH = 0
+.define VERSION .sprintf("%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)   ; and the banner has the text
 
 .include "defines_simple6502.s" ; Include HW Constants and Labels
 .include "zeropage.s"           ; Zero page map 
@@ -70,6 +73,10 @@ reset:
   stz MACHINE_CONFIG  ; no peripheral is initialized yet
   stz RAM_SIZE_L      ; POST will initialize this
   stz RAM_SIZE_H
+  lda #<brk_default   ; a BRK does nothing until a program sets its own handler
+  sta BRK_VECTOR
+  lda #>brk_default
+  sta BRK_VECTOR+1
   ldx #$FF          ; A2 FF
   txs               ; 9A      set the stack start
   jsr post          ; do the rest of POST (RAM walk)
@@ -85,7 +92,7 @@ reset:
   jsr via1_report
   cli               ; enable IRQs now that handlers/VIA are set up
   ; BIOS init complete 
-  jmp WOZMON_COLD   ; give control to the monitor
+  jmp WOZMON_COLD_START ; give control to the monitor (its own module, wozmon/, at $FF00)
 
 
 
@@ -381,16 +388,16 @@ serial_out:
   poll_acia: ; polling mode until ready to TX
     lda ACIA_STATUS 
     and #ACIA_TDRE     ; looking at Bit 1 TX Data Register Empty > High = Empty
-    beq poll_acia     ; polling loop if empty
+    beq poll_acia      ; polling loop if empty
   pla
-  sta ACIA_DATA       ; output char in A to TDRE
+  sta ACIA_DATA        ; output char in A to TDRE
   rts
 
 ; serial_poll:
 ; Non-blocking, NON-echoing read of the ACIA. Checks whether a byte is
 ; waiting and returns immediately either way.
-; - Byte waiting: byte in A, Carry set
-; - Nothing waiting: Carry clear (A is undefined)
+; - Byte waiting: byte in A, Carry clear
+; - Nothing waiting: Carry set (A is undefined)
 ; - X, Y preserved
 ; Intended for programs that poll the keyboard (BASIC GET / Ctrl-C check,
 ; games, editors) and do their own echoing.
@@ -399,22 +406,23 @@ serial_poll:
   and #ACIA_RDRF    ; look at Bit 0 RX Data Register Full > High = Full
   beq @no_data      ; nothing in the RX Buffer
   lda ACIA_DATA     ; load the byte to A
-  sec               ; we have data set Carry
+  clc               ; we have data: carry clear, success
   rts
 @no_data:
-  clc               ; no data RX clear carry
+  sec               ; no data: carry set, like a time out
   rts
 
 ; serial_in: 
 ; Takes the byte received by that ACIA and returns it in A (accumulator)  
-; if a byte was received sets the Carry Flag, if not it clears it
+; if a byte was received clears the Carry Flag, if not it sets it
 ; Same as serial_poll, but echoes the received byte back to the terminal.
-;
+; - A holds the received byte on return
+; - X, Y preserved
 serial_in:
   jsr serial_poll   ; non-blocking read, no echo
-  bcc @no_data      ; nothing received, carry already clear
+  bcs @no_data      ; nothing received, carry already set
   jsr serial_out    ; echo back (returns the byte in A)
-  sec               ; we have data set Carry
+  clc               ; we have data: carry clear
 @no_data:
   rts
 
@@ -447,33 +455,126 @@ serial_out_str:
   @null_found:
   rts
 
+; serial_getline:
+; Read a line of text ending in CR from serial into IN_BUF
+; IN_BUF has a max 128 chars (127 + null terminator)
+;
+; Inputs:  A = option flags (0 = defaults: echo on, no case conversion)
+;              GETLINE_NOECHO ($80) do not echo typed characters or backspaces
+;                             (e.g. passwords). The newlines and the '*' that
+;                             Escape prints are still sent.
+;              GETLINE_UPPER  ($40) store and echo a-z as A-Z
+;              GETLINE_PROMPT ($20) X = the prompt character: it is printed at the start
+;                             of every line, also after Escape restarts the line.
+;          The user types on the serial terminal.
+; Outputs: IN_BUF contains null-terminated string (CR/LF stripped)
+;          Y = length of string (0..127)
+; Clobbers: A, Y. X is preserved. Uses GETLINE_FLAGS in zero page.
+;
+; Keys: CR ends the line, BS or DEL delete the last character, ESC cancels the
+; line and starts over, other control characters are ignored. When the buffer
+; is full further characters are dropped and a Bell is sent.
+;
+; Terminal setup: a line ends ONLY with CR. A terminal that sends LF alone is
+; not supported (the LF is ignored and the line never ends). Set the terminal
+; to send CR or CR+LF when Enter is pressed.
+serial_getline:
+        sta GETLINE_FLAGS       ; Keep the option flags (bit 7 = no echo, bit 6 = uppercase, bit 5 = prompt)
+  @restart:
+        jsr out_crlf            ; Start on a fresh line
+        lda GETLINE_FLAGS
+        and #GETLINE_PROMPT     ; Prompt requested?
+        beq @no_prompt
+        txa                     ; X = the prompt character
+        jsr serial_out
+  @no_prompt:
+        ldy #$00                ; Buffer index = 0
+  @poll:
+        jsr serial_in_raw       ; Wait for an incoming byte (no echo)
+        ; --- Check Control Characters ---
+        cmp #CR                 ; Enter / Return?
+        beq @done
+        cmp #LF                 ; Ignore stray LF if terminal sends CR+LF
+        beq @poll
+        cmp #ESC                ; Escape? (Cancel & reset line, like Wozmon)
+        beq @escape
+        ; treat backspace and delete the same way
+        cmp #BS                 ; Backspace ($08)?
+        beq @backspace
+        cmp #DEL                ; Delete ($7F)?
+        beq @backspace
+        ; --- Filter Non-Printable Characters ---
+        cmp #SPACE              ; Ignore other control chars (< $20)
+        bcc @poll
+        ; --- Enforce Buffer Limit ---
+        cpy #BUF_LEN            ; Is buffer full (127 chars)?
+        bcc @room               ; No, keep the character
+        lda #BEL                ; Yes, drop the character and ring the bell
+        jsr serial_out
+        bra @poll
+  @room:
+        ; --- Optional upper case conversion ---
+        bit GETLINE_FLAGS       ; V flag = bit 6 (uppercase), N flag = bit 7 (no echo)
+        bvc @store
+        cmp #'a'                ; Only a-z are converted
+        bcc @store
+        cmp #'z'+1
+        bcs @store
+        and #$DF                ; Clear bit 5: a-z -> A-Z
+  @store:
+        sta IN_BUF,Y            ; Save to buffer
+        bit GETLINE_FLAGS       ; N flag = bit 7 (no echo)
+        bmi @next               ; No echo requested
+        jsr serial_out          ; Echo character back to terminal
+  @next:
+        iny                     ; Advance buffer index
+        bra @poll               ; Always loops (Y <= 127)
+  @backspace:
+        tya                     ; Already at start of line? (sets Z from Y)
+        beq @poll               ; Nothing to delete, ignore
+        dey                     ; Move buffer index back 1
+        bit GETLINE_FLAGS       ; N flag = bit 7 (no echo)
+        bmi @poll               ; Nothing was echoed, so nothing to undo on screen
+        lda #BS                 ; Erase the character on screen: BS moves the cursor
+        jsr serial_out          ; left, SPACE overwrites it, BS moves back again
+        lda #SPACE
+        jsr serial_out
+        lda #BS
+        jsr serial_out
+        bra @poll
+  @escape:
+        lda #'*'                ; Print '*' to indicate line canceled and starts again
+        jsr serial_out
+        bra @restart            ; New line and reset index to 0, keeps the flags
+  @done:
+        lda #$00                ; Null-terminate the string in IN_BUF
+        sta IN_BUF,Y
+        jsr out_crlf            ; Move cursor to next line before returning
+        rts
 ; # Helper Routines for Serial Comms
 
 ; serial_out_hex:
 ; Transmit the value of the A Register as ASCII HEX byte
-; Need to check this routine, can be optimized
+; Sends the high nibble through serial_out_nibble, then falls into it for the low nibble.
 serial_out_hex:
   pha             ; keep the register for further manipulation
   lsr             ; process the high nibble (MSD) shifting it to the low nibble
   lsr
   lsr
   lsr
+  jsr serial_out_nibble ; send the MSD
+  pla             ; get the original value back, and send the low nibble (LSD) the same way
+; serial_out_nibble:
+; Transmit the low nibble of A as one ASCII hex digit (0-9, A-F). The high nibble is ignored.
+; Returns with the digit in A, X and Y are preserved. This is the PRHEX of WozMon.
+serial_out_nibble:
   and #$0F        ; Mask LSD for hex print.
   ora #$30        ; this is like adding $30 > ASCII numbers start at $30 the OR %00110000 sets the high bits shifting the hex value to the right place.
   cmp #$3A        ; is less than '9' $39
   bcc @done       ; A is < 9 ($3A) so we already have the ASCII of the number
   adc #$06        ; A is > 9 ($3A) so add 6 + carry (carry is set by CMP) to offset for letters (A $41 - F $46)
 @done:
-  jsr serial_out  ; send the MSD since its ready
-  pla             ; get the original value back
-  and #$0F        ; process the low nibble (LSD)
-  ora #$30 
-  cmp #$3A 
-  bcc @done2
-  adc #$06
-@done2:
-  jsr serial_out
-  rts
+  jmp serial_out  ; send it, and return to the caller from there
 
 ; out_crlf
 ; Transmit a CR+LF > $0D,$0A 
@@ -487,49 +588,6 @@ out_crlf:
   pla
   rts
 
-; ### Monitor Helper Routines ###
-
-; ### Command Dispatch ###
-; This enables adding commands to WozMon preventing the core code to grow in size
-;
-; cmd_dispatch:
-; Called from WozMon's command parser with the current input char in A.
-; Decodes the single-letter commands R (run), L (load Intel HEX),
-; S (save Intel HEX) and X (exit to BASIC, like the PET monitor). If the char
-; is none of these, returns with A and X unchanged so WozMon can continue its
-; normal hex parse.
-; For R/L/S the command is executed and control returns to WozMon
-; (WARMWOZ) rather than back to the caller. X does not return.
-; - On no match: A and X preserved, RTS
-cmd_dispatch:
-  cmp #'R'          ; run program at XAM address?
-  beq @run
-  cmp #'L'          ; load Intel HEX?
-  beq @load
-  cmp #'S'          ; save Intel HEX?
-  beq @save
-  cmp #'X'          ; exit to BASIC?
-  beq @basic
-  rts               ; not a command, back to WozMon hex parse (A,X intact)
-@run:
-  jsr @run_sub      ; JSR so an RTS from the user program returns here
-  jmp WARMWOZ       ; then warm-start the monitor
-@run_sub:
-  jmp (XAML)        ; run at the last XAM address
-@load:
-  jsr load_ihex
-  jmp WARMWOZ
-@save:
-  jsr save_ihex
-  jmp WARMWOZ
-@basic:
-  ; BASIC resets the stack itself, so the return address of the JSR to cmd_dispatch can stay.
-  lda BASIC_STARTED ; has BASIC been started since reset?
-  beq @basic_cold   ; no, its variables are not set up, a warm start would crash
-  jmp J_BASIC_WARM  ; yes, back to the READY prompt, program and variables kept
-@basic_cold:
-  jmp J_BASIC_COLD  ; first time, start BASIC
-
 ; ### Intel HEX Load/Save ###
 
 ; load_ihex:
@@ -537,6 +595,7 @@ cmd_dispatch:
 ; Each data record (type 00) is written at the 16-bit address carried in the
 ; record itself. A record checksum is verified; on mismatch the load aborts 
 ; with an error message. An EOF record (type 01) ends the load with "OK".
+; Returns carry clear when the load ended with the EOF record, carry set on a checksum error.
 ; Record: ':' LL AAAA TT <data...> CC   (all hex ASCII)
 ; Uses IHEX_* zero page scratch. Overwrites A, X, Y.
 load_ihex:
@@ -590,6 +649,7 @@ load_ihex:
   lda #>okMsg
   sta PTR_TX_H
   jsr serial_out_str
+  clc               ; loaded, carry clear
   rts
 @bad_checksum:
   lda #<errMsg
@@ -597,8 +657,52 @@ load_ihex:
   lda #>errMsg
   sta PTR_TX_H
   jsr serial_out_str
+  jsr discard_input ; the rest of the file is still coming: do not let it reach the program that asked for the load
+  sec               ; checksum error, carry set (the records before it are in memory)
   rts
+; discard_input:
+; Reads and throws away what arrives on the serial port until the line has been quiet for about 100 ms
+; (the count starts again with every byte). Used after an error in a stream that is still being sent,
+; so that the rest of it does not end up as keyboard input. Overwrites A, X, Y.
+discard_input:
+  ldy #$40          ; 64 * 256 passes of 13 cycles is about 115 ms at 1.8432 MHz
+  ldx #$00
+@wait:
+  lda ACIA_STATUS
+  and #ACIA_RDRF    ; a byte waiting?
+  bne @byte
+  dex
+  bne @wait
+  dey
+  bne @wait
+  rts               ; quiet for the whole time
+@byte:
+  lda ACIA_DATA     ; discard it and start counting again
+  ldy #$40
+  ldx #$00
+  bra @wait
 
+; bios_version: BIOS_VERSION
+; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.18.0 is A=0, X=18, Y=0).
+bios_version:
+  lda #VERSION_MAJOR
+  ldx #VERSION_MINOR
+  ldy #VERSION_PATCH
+  rts
+; ihex_save_range: BIOS_IHEX_SAVE
+; Public way to call save_ihex without WozMon's syntax.
+;   PTR_TX = first address, A (low) / X (high) = last address, inclusive.
+; Returns carry clear. Overwrites A, X, Y.
+ihex_save_range:
+  sta L             ; end address low
+  stx H             ; end address high
+  lda PTR_TX
+  sta STL           ; start address
+  lda PTR_TX_H
+  sta STH
+  jsr save_ihex
+  clc               ; it cannot fail: carry clear
+  rts
 ; save_ihex:
 ; Emit memory as an Intel HEX stream over the serial port.
 ; Range comes from WozMon's parsed block syntax: type "START.END" then "S".
@@ -751,8 +855,8 @@ put_hex_byte:
 ; ### LOAD / SAVE for BASIC  ###
 
 ; bios_load, bios_save: (stubs)
-; The BASIC LOAD and SAVE statements call these through the jump table
-; (BIOS_LOAD, BIOS_SAVE). They are STUBS for now: they return without doing
+; Reserved for the SD card routines. The BASIC LOAD and SAVE statements do not call them now, they use
+; the Intel HEX routines (BIOS_IHEX_LOAD, BIOS_IHEX_SAVE). They are STUBS for now: they return without doing
 ; anything. They are meant for the SD card routines. What they take (file name
 ; and so on) is not defined yet, it will be documented here when they are written.
 ; They are not the monitor's L and S commands (load_ihex and save_ihex).
@@ -771,9 +875,6 @@ startupMessage:
   ;.byte	$0D,$0A,"OK"
   .byte CR,LF
   .byte $00
-wozmonMessage:
-  .byte	CR,LF,"> WozMon <"
-  .byte CR,LF,$00
 viaMessage:
   .byte "## VIA1 on $7F20"
   .byte CR,LF,$00
@@ -800,6 +901,17 @@ irq_handler:
     pha                   ; save A, X and Y, in this order
     phx
     phy
+    ; Is it a BRK? The interrupt pushed P, and its B flag (bit 4) is set for a BRK. After the three
+    ; pushes above P is at $0104,X (Y, X and A are at $0101,X to $0103,X).
+    tsx
+    lda $0104,x
+    and #$10
+    beq @irq              ; B clear: a hardware interrupt
+    ply                   ; a BRK: give the registers back, so the handler gets A, X, Y and the
+    plx                   ; stack (P, PCL, PCH) exactly as they were at the BRK
+    pla
+    jmp (BRK_VECTOR)      ; reset: brk_default (an RTI). A program can put its own handler here
+@irq:
     ; Was it VIA1 Timer 1? Check IFR bit 6. (If the VIA is absent this reads
     ; open bus, but then it is not an IRQ source so the board won't assert IRQ.)
     lda VIA1_IFR
@@ -820,24 +932,15 @@ irq_handler:
     pla
     rti         ; 40 
 
+; # BRK default
+; What BRK_VECTOR points to after a reset. The registers and the stack are as they were at the BRK,
+; so the RTI returns to the byte after the BRK's padding byte, like before BRK was passed on.
+brk_default:
+    rti
 ; # NMI Handler Vector 
 nmi_handler:
     nop       ; EA
     rti       ; 40
-
-; -- MONITOR --
-; ## WozMon ##
-
-WOZMON_COLD:    ; Need to move this to a WozMon COLD_Start of sorts 
-; Print woz message
-lda #<wozmonMessage
-sta PTR_TX
-lda #>wozmonMessage
-sta PTR_TX_H
-jsr serial_out_str
-jmp WOZMON      ; go to the monitor (without this it runs into the empty ROM after the BIOS)
-; .segment "WOZMON"   ; .org $FF00
-.include "wozmon_sbc.s" 
 
 ; -- VECTORS --
 ;.org $fffa

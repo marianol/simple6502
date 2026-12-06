@@ -26,7 +26,12 @@ fp-info-cache
 # macOS
 .DS_Store
 
-# Firmware build scratch
-# The committed out/*.bin etc. are kept on purpose (shipping ROM images);
-# these are regenerable scratch outputs we do not need in the repo.
+# Firmware build output
+# Only the .bin (ROM images), .lbl (labels) and .map (link map) in firmware/out/ are tracked.
+# The object files, listings and Intel HEX files are regenerable and are ignored.
+firmware/out/*.o
+firmware/out/*.lst
 firmware/out/*.hex
+# Krusader standalone build output
+firmware/krusader/out/
+firmware/wozmon/out/

@@ -55,7 +55,7 @@ Descriptions are inferred from a quick scan of each file.
 | inline.s | Line input (`INLIN`) from the console. |
 | iscntc.s | Ctrl-C check using `BIOS_SERIAL_POLL`. Any other key is discarded. Falls into `STOP`. |
 | extra.s | `MONRDKEY` (blocking, echoes, handles backspace), `MONRDKEY2` (non-blocking, for GET) and the `MONITOR` statement, in the `EXTRA` segment. |
-| loadsave.s | The `LOAD` and `SAVE` statements. Each one jumps to the BIOS (`BIOS_LOAD`, `BIOS_SAVE`), which are stubs for now. |
+| loadsave.s | The `LOAD` and `SAVE` statements. They use the BIOS Intel HEX routines (`BIOS_IHEX_LOAD`, `BIOS_IHEX_SAVE`) over the serial port, with no file name. |
 
 ## Build files (not read by the assembler)
 
