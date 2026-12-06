@@ -164,7 +164,7 @@ defined. In this BIOS:
 - **Registers:** A, X and Y are preserved only where the table says so. Everything else may change.
 - **Stack:** the bytes used below the return address, measured in the tests, at their worst. It does not include the interrupt.
 - **Zero page:** the routines use the BIOS zero page. Some of it is **state** that the BIOS keeps between calls (`TOCKS`, `RAM_SIZE`, `BASIC_STARTED`,
-  `MACHINE_CONFIG`, the BRK vector), and some is **volatile**: any BIOS call may change it, so do not keep anything there (`PTR_TX`,
+  `MACHINE_CONFIG`, the BRK vector, `SD_TYPE`), and some is **volatile**: any BIOS call may change it, so do not keep anything there (`PTR_TX`,
   `GETLINE_FLAGS`, the WozMon, Intel HEX and register print variables). `PTR_TX` is the one a program meets: it is an input of `BIOS_SERIAL_STR`
   and `BIOS_IHEX_SAVE`, and the BIOS changes it when it prints its own messages (the Intel HEX routines do). Set it before every call that uses
   it and do not expect it to be as you left it. See [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
@@ -421,7 +421,7 @@ All zero page variables are declared in `zeropage.s` with `.res`, not as equates
 block that grows into its neighbour (or into the range reserved for BASIC) fails the
 build. The full map, with the BASIC variables, is in [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
 
-The BIOS variables are **state** (kept between calls: `TOCKS`, `RAM_SIZE`, `BASIC_STARTED`, `MACHINE_CONFIG`, the BRK vector) or **volatile**
+The BIOS variables are **state** (kept between calls: `TOCKS`, `RAM_SIZE`, `BASIC_STARTED`, `MACHINE_CONFIG`, the BRK vector, `SD_TYPE`) or **volatile**
 (any BIOS call may change them: `PTR_TX`, `GETLINE_FLAGS`, and the WozMon, Intel HEX and register print variables). The map marks each one.
 Do not keep anything of yours in a volatile variable, and set `PTR_TX` before every call that takes it.
 

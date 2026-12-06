@@ -8,7 +8,7 @@
 ; Zero page that is not declared here is scratch, free for any program to use.
 ;
 ; The BIOS variables are of two kinds. STATE is kept between calls: TOCKS, RAM_SIZE, the RX pointers, BASIC_STARTED,
-; MACHINE_CONFIG and BRK_VECTOR. VOLATILE is scratch that any BIOS call may change, nobody can rely on it being preserved:
+; MACHINE_CONFIG, BRK_VECTOR and SD_TYPE. VOLATILE is scratch that any BIOS call may change, nobody can rely on it being preserved:
 ; PTR_TX (also an input of BIOS_SERIAL_STR and BIOS_IHEX_SAVE: set it before each call), GETLINE_FLAGS, and the WozMon,
 ; Intel HEX and register print blocks. Each variable below says which it is.
 ;
@@ -114,7 +114,7 @@ SR_REG:
 ; ----------------------------------------------------------------------------
 
 ; ----------------------------------------------------------------------------
-; $E0-$EA BIOS system variables
+; $E0-$EE BIOS system variables
 ; ----------------------------------------------------------------------------
 .org $E0
 TOCKS:                  ; Jiffy-like clock, 3 bytes, ~10ms per tick
@@ -148,5 +148,7 @@ GETLINE_FLAGS:         ; VOLATILE. Option flags of the serial_getline call in pr
   .res 1                ; Set from A on every call, only meaningful while serial_getline runs.
 BRK_VECTOR:             ; Where the IRQ handler jumps when the interrupt is a BRK. The reset points it at an
   .res 2                ; RTI. A program with its own BRK handler (Krusader) puts the address here.
+SD_TYPE:               ; STATE. The type of the SD card the BIOS found: SD_ERR (none or failed, the reset sets it), SD_MMC, SD_SDSC or SD_SDHC
+  .res 1                ; (SD_* in bios_jumptable.inc). Set by the SD card initialization, kept until the next one.
 .assert * <= $100, error, "zero page: BIOS system block runs past the end of the zero page"
 .assert TOCKS > BASIC_ZP_END, error, "zero page: BIOS system block overlaps the BASIC variables"

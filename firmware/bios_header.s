@@ -105,4 +105,5 @@ MONITOR = J_MONITOR
 .assert MACHINE_CONFIG = BIOS_MACHINE_CONFIG, lderror, "MACHINE_CONFIG in zeropage.s does not match BIOS_MACHINE_CONFIG in bios_jumptable.inc"
 .assert BRK_VECTOR = BIOS_BRK_VECTOR, lderror, "BRK_VECTOR in zeropage.s does not match BIOS_BRK_VECTOR in bios_jumptable.inc"
 .assert BASIC_STARTED = BIOS_BASIC_STARTED, lderror, "BASIC_STARTED in zeropage.s does not match BIOS_BASIC_STARTED in bios_jumptable.inc"
+.assert SD_TYPE = BIOS_SD_TYPE, lderror, "SD_TYPE in zeropage.s does not match BIOS_SD_TYPE in bios_jumptable.inc"
 .assert IN_BUF = BIOS_IN_BUF, lderror, "IN_BUF in defines_simple6502.s does not match BIOS_IN_BUF in bios_jumptable.inc"

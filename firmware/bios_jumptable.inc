@@ -59,6 +59,12 @@ BIOS_VERSION        = BIOS_JUMPTABLE + 24*3 ; $8048 the BIOS version: A = major,
 ; Machine configuration byte, in zero page. One bit per peripheral: the BIOS sets it when it has
 ; found and initialized the peripheral. 
 BIOS_MACHINE_CONFIG = $EA
+; The type of the SD card the BIOS found, in zero page: one of the SD_* values below. The reset sets it to SD_ERR.
+BIOS_SD_TYPE        = $EE
+SD_ERR              = $00               ; no card, or the initialization failed
+SD_MMC              = $01               ; MMC card
+SD_SDSC             = $02               ; SD card up to 2 GB, byte addressed
+SD_SDHC             = $03               ; SDHC and SDXC card, block addressed
 ; PTR_TX, in zero page: the string pointer of BIOS_SERIAL_STR (low byte first), and the start address of BIOS_IHEX_SAVE.
 BIOS_PTR_TX         = $E7
 ; BASIC_STARTED, in zero page: non-zero once BASIC has been cold started. A program that overwrites the BASIC

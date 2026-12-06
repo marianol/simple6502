@@ -102,6 +102,21 @@ VIA_T1_10MS        = 18430
 IN_BUF  = $0200         ; WozMon input buffer, 128 bytes, $0200-$027F
 BUF_LEN = $7F           ; 127 characters max (reserves 1 byte for $00)
 
+; ### SD Card Constants ###
+SPI_CLK     = %00000001
+SPI_CS      = %00000010
+SPI_MOSI    = %10000000
+SPI_MISO    = %01000000
+SPI_MOSI_HI = %10000000 ; MOSI high with CS and CLK low
+SPI_MOSI_LO = %00000000 ; MOSI low with CS and CLK low
+SPI_CS1_DIS = %00000010 ; disable ~CS1 Set high, CLK, MOSI & MISO low
+SPI_CS1_EN  = %00000000 ; enable ~CS1 Set Low CLK, MOSI & MISO low
+
+SPI_PORT    = VIA1_PORTA
+SPI_DDR     = VIA1_DDRA 
+
+; The SD card type values (SD_ERR, SD_MMC, SD_SDSC, SD_SDHC) and the SD_TYPE address are in bios_jumptable.inc
+
 ; ### Useful Constants ###
 ; ASCII 
 CR      = $0D

@@ -126,7 +126,8 @@ Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon 
 | $EA | 1 |  | MACHINE_CONFIG | BIOS state | one bit per peripheral the BIOS initialized (bit 0 serial, bit 1 VIA1, bit 2 VIA2). Programs may read it, see `bios_jumptable.inc` |
 | $EB | 1 |  | GETLINE_FLAGS | BIOS volatile | option flags of the `serial_getline` call in progress (bit 7 no echo, bit 6 uppercase, bit 5 prompt) |
 | $EC-$ED | 2 |  | BRK_VECTOR | BIOS state | where the IRQ handler jumps for a `BRK` (low byte first). The reset points it at an `RTI`. Krusader sets it to its own handler. See `BIOS_BRK_VECTOR` in `bios_jumptable.inc` |
-| $EE-$FF | 18 |  |  | free | Krusader uses $F0-$FF while it runs, see above |
+| $EE | 1 |  | SD_TYPE | BIOS state | the type of the SD card the BIOS found: `SD_ERR` (none or failed, the reset sets it), `SD_MMC`, `SD_SDSC` or `SD_SDHC`. Programs may read it, see `bios_jumptable.inc` |
+| $EF-$FF | 17 |  |  | free | Krusader uses $F0-$FF while it runs, see above |
 
 ## What the Zxx variables do
 
@@ -144,7 +145,7 @@ These have no descriptive name in the MS BASIC source. Descriptions come from re
 ## Totals
 
 * BASIC uses 150 bytes ($4A-$DD in one block, plus MEMSIZ at $E3-$E4, shared with the BIOS RAM_SIZE).
-* BIOS uses 38 bytes.
-* 70 bytes are free in both. Krusader is not counted: it overlaps the others (see above).
+* BIOS uses 39 bytes.
+* 69 bytes are free in both. Krusader is not counted: it overlaps the others (see above).
 * `BASIC_ZP_START` = $4A (in `zeropage.s`). The variables in `zeropage_basic.s` follow each other from there.
 * `STACK_TOP` ($FA) is a stack page offset, not a zero page address.

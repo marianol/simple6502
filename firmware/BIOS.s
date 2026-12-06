@@ -71,6 +71,7 @@ reset:
   ; Initialize ZP variables, the ZP test left $AA
   stz BASIC_STARTED   ; BASIC has not been started 
   stz MACHINE_CONFIG  ; no peripheral is initialized yet
+  stz SD_TYPE         ; no SD card found yet (SD_ERR)
   stz RAM_SIZE_L      ; POST will initialize this
   stz RAM_SIZE_H
   lda #<brk_default   ; a BRK does nothing until a program sets its own handler

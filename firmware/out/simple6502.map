@@ -1,18 +1,18 @@
 Modules list:
 -------------
 BIOS.o:
-    ZEROPAGE          Offs=000000  Size=000026  Align=00001  Fill=0000
+    ZEROPAGE          Offs=000000  Size=000027  Align=00001  Fill=0000
     HEADER            Offs=000000  Size=00004B  Align=00001  Fill=0000
-    BIOS              Offs=000000  Size=000464  Align=00001  Fill=0000
+    BIOS              Offs=000000  Size=000466  Align=00001  Fill=0000
     RESETVECTORS      Offs=000000  Size=000006  Align=00001  Fill=0000
 WOZMON.o:
-    ZEROPAGE          Offs=000026  Size=000026  Align=00001  Fill=0000
+    ZEROPAGE          Offs=000027  Size=000027  Align=00001  Fill=0000
     WOZHEADER         Offs=000000  Size=000009  Align=00001  Fill=0000
     WOZMON            Offs=000000  Size=0000C2  Align=00001  Fill=0000
     WOZCMD            Offs=000000  Size=000052  Align=00001  Fill=0000
 BASIC.o:
     CODE              Offs=000000  Size=001D0E  Align=00001  Fill=0000
-    ZEROPAGE          Offs=00004C  Size=00009D  Align=00001  Fill=0000
+    ZEROPAGE          Offs=00004E  Size=00009E  Align=00001  Fill=0000
     BASHEADER         Offs=000000  Size=000006  Align=00001  Fill=0000
     VECTORS           Offs=000000  Size=000088  Align=00001  Fill=0000
     KEYWORDS          Offs=000000  Size=0000EB  Align=00001  Fill=0000
@@ -31,10 +31,10 @@ Segment list:
 Name                   Start     End    Size  Align
 ----------------------------------------------------
 DUMMY                 000000  000046  000047  00001
-ZEROPAGE              000000  0000E8  0000E9  00001
+ZEROPAGE              000000  0000EB  0000EC  00001
 HEADER                008000  00804A  00004B  00001
-BIOS                  00804B  0084AE  000464  00001
-WOZCMD                0084AF  008500  000052  00001
+BIOS                  00804B  0084B0  000466  00001
+WOZCMD                0084B1  008502  000052  00001
 KRUSHEADER            00CC00  00CC02  000003  00001
 KRUSADER              00CC03  00DBFC  000FFA  00001
 BASHEADER             00DC00  00DC05  000006  00001

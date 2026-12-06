@@ -23,6 +23,7 @@ class Board:
         if len(self.rom) != 0x8000:
             raise ValueError('the ROM image must be 32768 bytes')
         self.ram = bytearray(0x10000)
+        self.ram[0:0x7F00] = bytes([0xA5]) * 0x7F00     # RAM is not zero at power-up: the reset must set what it relies on
         self.ram[0x8000:] = self.rom
         self.inq = []
         self.out = bytearray()

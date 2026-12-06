@@ -96,7 +96,7 @@ The sample programs in the manual call `JSR $FFEF`. Here call `BIOS_SERIAL_OUT` 
 `BASIC_STARTED` and `MACHINE_CONFIG` at $E9-$EA, `GETLINE_FLAGS` at $EB and the BRK vector at $EC-$ED. Krusader's variables
 overlap WozMon ($24-$2D), Intel HEX ($30-$35), the register print scratch ($40-$46) and BASIC ($4A-$DD), none of which run
 at the same time. The IOBUF at $00 is also used by the POST fault beacon, which only writes it when the POST fails. Two
-asserts check that no Krusader variable is in $E0-$ED. The full map is in `../docs/ZEROPAGE_MAP.md`.
+asserts check that no Krusader variable is in $E0-$EF. The full map is in `../docs/ZEROPAGE_MAP.md`.
 
 Krusader overwrites BASIC's variables in $4A-$61, which include the jump vectors BASIC set up at its cold start, so a BASIC warm
 start after Krusader would crash. `KENTRY` clears `BASIC_STARTED`, so the monitor `I` command **cold starts** BASIC after

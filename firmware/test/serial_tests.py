@@ -24,7 +24,7 @@ SERIAL_WAIT, VERSION = JT + 23 * 3, JT + 24 * 3
 SERIAL_IN, SERIAL_STR, SERIAL_POLL = JT + 3 * 3, JT + 4 * 3, JT + 7 * 3
 VIA_CONFIG, VIA_SET_DDR, VIA_READ, VIA_WRITE = JT + 13 * 3, JT + 14 * 3, JT + 15 * 3, JT + 16 * 3
 # zero page and RAM
-TOCKS, PTR_TX, BASIC_STARTED, MACHINE_CONFIG, BRK_VECTOR = 0xE0, 0xE7, 0xE9, 0xEA, 0xEC
+TOCKS, PTR_TX, BASIC_STARTED, MACHINE_CONFIG, BRK_VECTOR, SD_TYPE = 0xE0, 0xE7, 0xE9, 0xEA, 0xEC, 0xEE
 IN_BUF = 0x0200
 GETLINE_NOECHO, GETLINE_UPPER, GETLINE_PROMPT = 0x80, 0x40, 0x20
 BEL, BS, ESC = '\x07', '\x08', '\x1b'
@@ -56,6 +56,12 @@ class TestBoot(BoardTest):
         self.assertIn('BIOS v', out)
         self.assertIn('> WozMon <', out)                    # printed by WozMon's cold start entry
         self.assertTrue(out.rstrip().endswith('\\'), out)       # WozMon is waiting at its prompt
+
+    def test_the_reset_sets_the_bios_variables(self):
+        # the board starts with RAM full of $A5, as the machine can start with anything
+        self.assertEqual(self.b.peek(SD_TYPE)[0], 0)             # SD_ERR: no card found yet
+        self.assertEqual(self.b.peek(BASIC_STARTED)[0], 0)
+        self.assertEqual(self.b.word(BRK_VECTOR) >> 8 >= 0x80, True)
 
     def test_machine_config(self):
         self.assertEqual(self.b.peek(MACHINE_CONFIG)[0] & 0x03, 0x03)     # serial and VIA1 found

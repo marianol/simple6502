@@ -1,11 +1,47 @@
 # SPI Communications
 
-Most of this data comes from:
+Most of this data comes my reasearch. Ther main sources I used came from:
 
 - <http://elm-chan.org/docs/mmc/mmc_e.html>
 - <https://chlazza.nfshost.com/sdcardinfo.html>
 
 ## SD Commands
+
+The quick reference:
+
+
+### Initialization & Card Info Commands
+
+|Label|Hex Bytes|SD Spec Name|What It Does & Expected Response|
+|---|---|---|---|
+|**CMD0**|`$40 $00 $00 $00 $00 $95`|`GO_IDLE_STATE`|Resets the SD card and puts it into **SPI mode** (when CS is held low). Requires a valid CRC (`$95`). Returns `$01` (In Idle State).|
+|**CMD8**|`$48 $00 $00 $01 $AA $87`|`SEND_IF_COND`|Checks voltage compatibility (`$01` = 2.7–3.6V) and sends a test pattern (`$AA`). Requires a valid CRC (`$87`). Distinguishes SDv2/SDHC cards from older SDv1 cards. Returns R7 (5 bytes ending in `$01 $AA`).|
+|**CMD55** / **ACMD**|`$77 $00 $00 $00 $00 $FF`|`APP_CMD`|Tells the card that the **very next command** is an application-specific command (`ACMD`) rather than a standard command. (`CMD55` and `ACMD` in your list are the exact same command). Returns `$01`.|
+|**ACMD41**|`$69 $40 $00 $00 $00 $FF`|`SD_SEND_OP_COND`|Starts the card's internal initialization. The `$40` bit (`HCS = 1`) tells the card your host supports **SDHC/SDXC** high-capacity cards. Poll repeatedly until it returns `$00` (Ready).|
+|**CMD1**|`$41 $00 $00 $00 $00 $FF`|`SEND_OP_COND`|Older fallback initialization command used if `ACMD41` fails (primarily for legacy **MMC** cards or very old SDv1 cards). Returns `$00` when ready.|
+|**CMD58**|`$7A $00 $00 $00 $00 $FF`|`READ_OCR`|Reads the 32-bit **Operating Conditions Register (OCR)**. Used after `ACMD41` finishes to check bit 30 (`CCS`): `1` means SDHC/SDXC (block-addressed), `0` means SDSC (byte-addressed).|
+|**CMD10**|`$4A $00 $00 $00 $00 $FF`|`SEND_CID`|Reads the 16-byte **Card Identification (CID)** register (manufacturer ID, OEM name, product name, serial number). Sent like a data block starting with token `$FE`.|
+
+---
+
+### Data Transfer & Status Commands
+
+|Label|Hex Bytes|SD Spec Name|What It Does & Expected Response|
+|---|---|---|---|
+|**CMDBSZ** (`CMD16`)|`$50 $00 $00 $02 $00 $FF`|`SET_BLOCKLEN`|Sets the read/write block size to **`$00000200` (512 bytes)**. Required for older SDSC cards; SDHC/SDXC cards are permanently locked to 512-byte blocks.|
+|**CMD17**|`$51 $00 $00 $00 $01 $FF`|`READ_SINGLE_BLOCK`|Reads one 512-byte sector from address **`$00000001`** (Sector 1 on SDHC, or byte offset 1 on SDSC—note that SDSC requires 512-byte alignment like `$00000200`). Wait for `$FE`, then clock out 512 data bytes + 2 CRC bytes.|
+|**CMD24**|`$58 $00 $00 $00 $01 $FF`|`WRITE_BLOCK`|Writes one 512-byte sector to address **`$00000001`**. After getting `$00`, send `$FE` + 512 bytes + 2 dummy CRC bytes, then wait for the data response token (`$E5` = accepted) and busy line to go high.|
+|**CMD13**|`$4D $00 $00 $00 $00 $FF`|`SEND_STATUS`|Requests the 16-bit internal card status (2-byte `R2` response). Typically called right after `CMD24` to verify the write succeeded with no internal errors (`$00 $00`).|
+
+
+A Quick Gotcha 17 and 24
+
+Notice that CMD17 and CMD24 in your list have $00 $00 $00 $01 hardcoded as the address argument:
+• On SDHC / SDXC cards (2 GB+), that address means Sector 1 (bytes 512–1023).
+• On older SDSC cards (≤ 2 GB), the card expects a byte address instead of a sector number, so passing 1 instead of 512 ($00 $00 $02 $00) will trigger an Address Error ($20 in the R1 response).
+
+
+### More in depth info on SD commands
 
 All data sent through the SPI bus are built around the byte - some items may have padding, but the host and card will alwasy send/recieve some multiple of 8 bits.
 All command tokens are six bytes long. The card will always respond to every command token with a response token of some kind.
