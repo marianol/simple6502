@@ -1,18 +1,17 @@
 # Zero page map
 
-This is the map of the whole zero page. It is declared in two files, addresses checked against the ld65 label file:
+This is the map of the whole zero page. They are declared in the `zeropage.s` file at the BIOS level, addresses checked against the ld65 label file:
 
 * `firmware/zeropage.s`: the BIOS, WozMon, Intel HEX and monitor variables, and the range reserved for BASIC (`BASIC_ZP_START`, `BASIC_ZP_END`).
 * `firmware/basic/zeropage_basic.s`: the BASIC variables.
 
-WozMon and BASIC never run together, so overlaps with WozMon, monitor and Intel HEX variables would be fine.
+Some overlaps between modules (WozMon, Krusader, BASIC, etc.) are allowed, since the modules do not run at the same time or call each other. If a module needs some variables to persist between calls, that should be called out in the definition.
 
 ## How the zero page is declared
 
-**This is the only document that lists zero page addresses.** The other documents (the manual, the READMEs) name the variables and link here, so a change to the
-zero page is made in `zeropage.s` and in this file, and nowhere else.
+This is the main document that documents zero page addresses. Other documents (the manual, the READMEs) may name the variables but should refer to this one via a link, as the source of truth.
 
-Zero page variables are declared in these files with `.res`, never as `NAME = $xx` in a defines file.
+Zero page variables are declared in the `zeropage.s` file at the BIOS root, reserving their space (`.res`), never by declaring them as equates (`NAME = $xx`). The declarations of these variables are in a separate file for each module.
 
 * Each block is anchored with `.org` at a fixed address and its variables follow each other with `.res`. Blocks do not move: programs rely on the addresses (`BIOS_SERIAL_STR` reads `PTR_TX`, WozMon needs `XAML/XAMH`, `STL/STH` and `L/H` adjacent).
 * Each block ends with an `.assert` that fails the build if the block grows into the next one. `zeropage.s` checks the BIOS blocks against the range reserved for BASIC, `zeropage_basic.s` checks that the BASIC block ends inside it.
