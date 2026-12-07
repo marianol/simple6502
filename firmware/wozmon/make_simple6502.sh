@@ -4,7 +4,7 @@
 # region ($FF00-$FFF9) has code.
 # To build the complete ROM (BIOS + WozMon + BASIC + Krusader) use ../make_rom.sh.
 #
-# -I ..  finds the files WozMon shares with the BIOS: bios_jumptable.inc and zeropage.s.
+# -I ..  finds the files WozMon shares with the BIOS: bios_jumptable.inc and zeropage.s. The variables are in zeropage_wozmon.s.
 # ../simple6502.cfg is the linker config for the whole ROM.
 cd "$(dirname "$0")" || exit 1
 NAME=Simple6502-WozMon

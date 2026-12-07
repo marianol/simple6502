@@ -16,9 +16,10 @@ Original: the source of the Woz Monitor was printed in the Apple-1 Operation Man
 | File | Purpose |
 |---|---|
 | `wozmon.s` | The monitor: the entry points, the line loop, the parser, and the commands |
+| `zeropage_wozmon.s` | The monitor variables, in the range reserved for WozMon |
 | `make_simple6502.sh` | Builds WozMon on its own to `out/`. To build the complete ROM use `../make_rom.sh` |
 
-`../bios_jumptable.inc` (the BIOS jump table and public addresses), `../zeropage.s` (the monitor variables) and `../simple6502.cfg` (the linker
+`../bios_jumptable.inc` (the BIOS jump table and public addresses), `../zeropage.s` (the system zero page map and the range reserved for WozMon) and `../simple6502.cfg` (the linker
 config) are shared with the BIOS.
 
 ## Entry points
@@ -37,8 +38,9 @@ Three `JMP`s at the start of the `MONITOR` region ($FF00). They are fixed addres
 The monitor itself is in $FF09-$FFCA of the `MONITOR` region ($FF00-$FFF9), with the entry points. The commands (`R`, `L`, `S`, `I`, `K`) and the
 banner do not fit there, they are in their own segment `WOZCMD`, which the linker puts in the BIOS area of the ROM, right after the BIOS code.
 
-Its variables (`XAML` to `MODE` and `WOZ_LINE`) are in `../zeropage.s` and in the [zero page map](../docs/ZEROPAGE_MAP.md), and they are volatile: the BIOS
-Intel HEX routines use the same bytes. The line it runs is read into `IN_BUF` ($0200).
+Its variables (`XAML` to `MODE` and `WOZ_LINE`) are declared in `zeropage_wozmon.s`, in the range that `../zeropage.s` reserves for WozMon, and listed in the
+[zero page map](../docs/ZEROPAGE_MAP.md). They are volatile, nothing keeps them between lines, and the BIOS does not use them (its Intel HEX routines have
+their own variables). The line it runs is read into `IN_BUF` ($0200).
 
 ## What the BIOS does for it
 

@@ -9,8 +9,8 @@
 ;
 ; The BIOS variables are of two kinds. STATE is kept between calls: TOCKS, RAM_SIZE, the RX pointers, BASIC_STARTED,
 ; MACHINE_CONFIG, BRK_VECTOR and SD_TYPE. VOLATILE is scratch that any BIOS call may change, nobody can rely on it being preserved:
-; PTR_TX (also an input of BIOS_SERIAL_STR and BIOS_IHEX_SAVE: set it before each call), GETLINE_FLAGS, and the WozMon,
-; Intel HEX and register print blocks. Each variable below says which it is.
+; PTR_TX (also an input of BIOS_SERIAL_STR and BIOS_IHEX_SAVE: set it before each call), GETLINE_FLAGS, and the Intel HEX
+; and register print blocks. The WozMon variables are volatile too, they are declared by the WozMon module. Each variable below says which it is.
 ;
 ; Layout rules:
 ;  - Each block is anchored with .org at a FIXED address and its variables
@@ -18,13 +18,17 @@
 ;    table, e.g. BIOS_SERIAL_STR reads PTR_TX) rely on these addresses.
 ;  - Several labels in front of one .res are aliases of the same bytes
 ;    (TOCKS and TOCKS_L, PTR_TX and PTR_TX_L ...).
-;  - WozMon relies on XAML/XAMH, STL/STH and L/H being adjacent, in that order.
+;  - WozMon relies on XAML/XAMH, STL/STH and L/H being adjacent, in that order (wozmon/zeropage_wozmon.s).
 ;  - BASIC owns BASIC_ZP_START..BASIC_ZP_END. It declares its variables in
 ;    basic/zeropage_basic.s. It shares RAM_SIZE with the BIOS (BASIC's MEMSIZ).
 ;
-; This file is included by BIOS.s and by basic/msbasic.s, so both builds check
+; This file is included by BIOS.s, wozmon/wozmon.s and basic/msbasic.s, so all the builds check
 ; their blocks against the same map.
 
+; The zero page range reserved for WozMon. Its variables are declared in wozmon/zeropage_wozmon.s, which checks that they stay
+; inside this range. They are volatile: only WozMon (and the Krusader ! command, through it) uses them.
+WOZMON_ZP_START = $24
+WOZMON_ZP_END   = $2F
 ; The zero page range reserved for BASIC. Its variables are declared in
 ; basic/zeropage_basic.s, which checks that they stay inside this range.
 ; $4A-$DD: the BASIC variables, the copy of the CHRGET code and RNDSEED.
@@ -43,37 +47,13 @@ BASIC_ZP_END   = $DD
 .org $00
 ZP_START:
   .res 1
-.assert * <= $24, error, "zero page: block at $00 runs into WozMon variables"
+.assert * <= WOZMON_ZP_START, error, "zero page: block at $00 runs into the range reserved for WozMon"
 
 ; ----------------------------------------------------------------------------
-; $24-$2B WozMon
-; ----------------------------------------------------------------------------
-.org $24
-XAML:                   ; Last "opened" location Low
-  .res 1
-XAMH:                   ; Last "opened" location High
-  .res 1
-STL:                    ; Store address Low
-  .res 1
-STH:                    ; Store address High
-  .res 1
-L:                      ; Hex value parsing Low
-  .res 1
-H:                      ; Hex value parsing High
-  .res 1
-YSAV:                   ; Used to see if hex value is given
-  .res 1
-MODE:                   ; $00=XAM, $7F=STOR, $AE=BLOCK XAM
-  .res 1
-WOZ_LINE:               ; Address of the line WOZ_RUNLINE is running (BIOS_WOZ_RUNLINE)
-  .res 2
-.assert * <= $30, error, "zero page: WozMon block runs into the Intel HEX variables"
-
-; ----------------------------------------------------------------------------
-; $30-$35 Intel HEX load/save scratch
+; $30-$37 Intel HEX load/save scratch
 ; ----------------------------------------------------------------------------
 .org $30
-IHEX_ADDR:              ; record load address (LO/HI)
+IHEX_ADDR:              ; load: the address of the record. Save: the next address to send (LO/HI)
 IHEX_ADDR_L:
   .res 1
 IHEX_ADDR_H:
@@ -85,6 +65,11 @@ IHEX_TYPE:              ; record type (00 data, 01 EOF)
 IHEX_SUM:               ; running checksum accumulator
   .res 1
 IHEX_TMP:               ; general scratch
+  .res 1
+IHEX_END:               ; save: the last address to send, inclusive (LO/HI)
+IHEX_END_L:
+  .res 1
+IHEX_END_H:
   .res 1
 .assert * <= $40, error, "zero page: Intel HEX block runs into the register print variables"
 

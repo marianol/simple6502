@@ -31,10 +31,11 @@
 ;                             .END
 .debuginfo +
 .setcpu "65C02"
-; The BIOS jump table and public addresses, and the system zero page map. The monitor variables
-; (XAML..MODE and WOZ_LINE) are declared in zeropage.s, the BIOS Intel HEX routines use the same bytes.
+; The BIOS jump table and public addresses, the system zero page map (the range reserved for WozMon),
+; and the monitor variables (XAML..MODE and WOZ_LINE).
 .include "bios_jumptable.inc"
 .include "zeropage.s"
+.include "zeropage_wozmon.s"
 CR              = $0D
 LF              = $0A
 ; What the monitor takes from the BIOS
@@ -77,7 +78,7 @@ WOZLINE:
 ; Returns C=0 when the line was run (an R or S command that ended also counts, and an L that
 ; loaded). C=1 when the line has something that is not a command or a hex number, the rest of
 ; the line is ignored, or when an L command ended with a checksum error. A, X, Y are not preserved.
-; It uses the WozMon zero page variables (XAML..MODE and WOZ_LINE). The I and K commands do not return.
+; It uses the WozMon zero page variables (zeropage_wozmon.s). The I and K commands do not return.
 WOZ_RUNLINE:
                 STA     WOZ_LINE       ; Keep the address of the line
                 STX     WOZ_LINE+1

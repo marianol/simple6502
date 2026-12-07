@@ -31,8 +31,8 @@ echo "Assembling BIOS."
 # -I . : the shared files (zeropage.s, bios_jumptable.inc) live in this folder
 ca65 --cpu 65C02 -I . -l out/BIOS.lst -o out/BIOS.o BIOS.s
 echo "Assembling WozMon."
-# -I . : the files shared with the BIOS (zeropage.s, bios_jumptable.inc)
-ca65 --cpu 65C02 -I . -o out/WOZMON.o wozmon/wozmon.s
+# -I . : the files shared with the BIOS (zeropage.s, bios_jumptable.inc). -I wozmon : its variables (zeropage_wozmon.s)
+ca65 --cpu 65C02 -I . -I wozmon -o out/WOZMON.o wozmon/wozmon.s
 echo "Assembling BASIC."
 # -I basic : the BASIC sources. BASIC sets its own CPU (.setcpu "6502") in msbasic.s
 ca65 -I . -I basic -o out/BASIC.o basic/msbasic.s

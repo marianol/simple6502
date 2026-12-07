@@ -691,43 +691,35 @@ bios_version:
   ldy #VERSION_PATCH
   rts
 ; ihex_save_range: BIOS_IHEX_SAVE
-; Public way to call save_ihex without WozMon's syntax.
+; Public way to call save_ihex.
 ;   PTR_TX = first address, A (low) / X (high) = last address, inclusive.
 ; Returns carry clear. Overwrites A, X, Y.
 ihex_save_range:
-  sta L             ; end address low
-  stx H             ; end address high
+  sta IHEX_END_L    ; end address low
+  stx IHEX_END_H    ; end address high
   lda PTR_TX
-  sta STL           ; start address
+  sta IHEX_ADDR_L   ; start address
   lda PTR_TX_H
-  sta STH
+  sta IHEX_ADDR_H
   jsr save_ihex
   clc               ; it cannot fail: carry clear
   rts
 ; save_ihex:
 ; Emit memory as an Intel HEX stream over the serial port.
-; Range comes from WozMon's parsed block syntax: type "START.END" then "S".
-;   XAML/XAMH = start address, L/H = end address (inclusive).
+; The range is in IHEX_ADDR (the first address) and IHEX_END (the last one, inclusive).
 ; Writes 16-byte type 00 data records followed by a type 01 EOF record.
 ; Uses IHEX_* zero page scratch. Overwrites A, X, Y.
 save_ihex:
-  ; WozMon's block-XAM ("START.END"). 
-  ; Start address in STL/STH and End address in L/H, 
-  ; Advances XAML/XAMH to the end while dumping.
-  ; Re-seed our working pointer (XAML/XAMH) from STL/STH so we start at START.
-  lda STL
-  sta XAML
-  lda STH
-  sta XAMH
+  ; IHEX_ADDR is the working pointer: it advances to the end while dumping.
   jsr out_crlf
 @line:
   ; bytes remaining = end - start ; stop once start > end
-  lda XAMH
-  cmp H
+  lda IHEX_ADDR_H
+  cmp IHEX_END_H
   bcc @emit_line        ; start high < end high -> more to do
   bne @eof              ; start high > end high -> done
-  lda XAML
-  cmp L
+  lda IHEX_ADDR_L
+  cmp IHEX_END_L
   beq @emit_line        ; equal: still one byte to emit this pass
   bcc @emit_line        ; start low < end low -> more to do
   bra @eof              ; start > end -> done
@@ -742,9 +734,9 @@ save_ihex:
   jsr @calc_len         ; -> IHEX_LEN (1..16)
   lda IHEX_LEN
   jsr put_hex_byte      ; LL
-  lda XAMH
+  lda IHEX_ADDR_H
   jsr put_hex_byte      ; AAAA hi
-  lda XAML
+  lda IHEX_ADDR_L
   jsr put_hex_byte      ; AAAA lo
   lda #$00
   jsr put_hex_byte      ; TT = 00 data
@@ -752,7 +744,7 @@ save_ihex:
 @save_data:
   cpy IHEX_LEN
   beq @save_cksum
-  lda (XAML),y
+  lda (IHEX_ADDR_L),y
   jsr put_hex_byte
   iny
   bra @save_data
@@ -764,12 +756,12 @@ save_ihex:
   jsr put_hex_byte
   jsr out_crlf
   ; advance start by IHEX_LEN
-  lda XAML
+  lda IHEX_ADDR_L
   clc
   adc IHEX_LEN
-  sta XAML
+  sta IHEX_ADDR_L
   bcc @line
-  inc XAMH
+  inc IHEX_ADDR_H
   bra @line
 @eof:
   ; EOF record :00000001FF
@@ -783,12 +775,12 @@ save_ihex:
 @calc_len:
   ; remaining = end - start (16-bit). If remaining+1 >= 16 use 16 else remaining+1
   ; compute end - start
-  lda L
+  lda IHEX_END_L
   sec
-  sbc XAML
+  sbc IHEX_ADDR_L
   sta IHEX_TMP          ; low of (end-start)
-  lda H
-  sbc XAMH              ; high of (end-start)
+  lda IHEX_END_H
+  sbc IHEX_ADDR_H              ; high of (end-start)
   bne @full             ; high byte nonzero -> at least 256 left, use 16
   lda IHEX_TMP
   cmp #15               ; remaining low >= 15 ? (remaining+1 >= 16)

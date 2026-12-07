@@ -5,6 +5,16 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- `SD_TYPE` ($EE, zero page), the type of the SD card the BIOS found. The reset sets it to `SD_ERR`. `BIOS_SD_TYPE` and the values `SD_ERR`, `SD_MMC`, `SD_SDSC`
+  and `SD_SDHC` are in `bios_jumptable.inc`. The SPI and SD card constants are in `defines_simple6502.s`.
+### Changed
+- The WozMon variables are declared by the WozMon module, like BASIC's: `wozmon/zeropage_wozmon.s`, in a range that `zeropage.s` reserves for WozMon
+  (`WOZMON_ZP_START`, `WOZMON_ZP_END`, $24-$2F), with an assert. They were in `zeropage.s`.
+- The BIOS Intel HEX save does not use WozMon's variables any more (it used `XAML`, `STL` and `L`): it has its own in the Intel HEX block, `IHEX_ADDR` as
+  the working address and the new `IHEX_END`. The BIOS does not depend on a module's variables now.
+- The zero page map lists every address, the other documents link to it.
 ## [0.18.0]
 ### Changed
 - **The monitor command that starts BASIC is `I` now (the interpreter), it was `X`.** `X` is not a command any more. The commands are `R`, `L`, `S`, `I`

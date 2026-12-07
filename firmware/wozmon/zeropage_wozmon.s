@@ -1,0 +1,27 @@
+.feature org_per_seg
+.zeropage
+; The WozMon zero page variables. WOZMON_ZP_START and WOZMON_ZP_END come from the system zero page
+; map (../zeropage.s), which reserves $24-$2F for WozMon and checks that the BIOS blocks stay outside it.
+; The check on the WozMon side is at the end of this file.
+; They are volatile: the BIOS never uses them (its Intel HEX routines have their own), and nothing keeps
+; them between lines. The Krusader ! command runs the WozMon parser and overwrites them, see ../docs/ZEROPAGE_MAP.md.
+.org WOZMON_ZP_START
+XAML:                   ; Last "opened" location Low
+  .res 1
+XAMH:                   ; Last "opened" location High
+  .res 1
+STL:                    ; Store address Low
+  .res 1
+STH:                    ; Store address High
+  .res 1
+L:                      ; Hex value parsing Low
+  .res 1
+H:                      ; Hex value parsing High
+  .res 1
+YSAV:                   ; Used to see if hex value is given
+  .res 1
+MODE:                   ; $00=XAM, $7F=STOR, $AE=BLOCK XAM
+  .res 1
+WOZ_LINE:               ; Address of the line WOZ_RUNLINE is running (BIOS_WOZ_RUNLINE)
+  .res 2
+.assert * <= WOZMON_ZP_END + 1, error, "zero page: WozMon variables run past WOZMON_ZP_END (see ../zeropage.s)"
