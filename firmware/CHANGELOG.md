@@ -5,11 +5,17 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.19.0]
 ### Added
+- `BIOS_DELAY_MS` ($804B, slot 25): wait A milliseconds, 0 to 255 (0 returns at once). A, X, Y and all the flags are kept. It is the `delay_ms` of
+  `userprog/userprg.s`, now a BIOS routine. It counts cycles (1844 per ms and 43 per call at 1.8432 MHz), never shorter than asked, about 0.35% longer with the
+  10 ms timer tick running. Tested for its time (the cycles of every delay), the registers and the flags.
 - `SD_TYPE` ($EE, zero page), the type of the SD card the BIOS found. The reset sets it to `SD_ERR`. `BIOS_SD_TYPE` and the values `SD_ERR`, `SD_MMC`, `SD_SDSC`
   and `SD_SDHC` are in `bios_jumptable.inc`. The SPI and SD card constants are in `defines_simple6502.s`.
 ### Changed
+- The `BIOS` segment is aligned to 64 bytes (`align = 64` in `simple6502.cfg`) so that the loops of `delay_ms` cannot cross a page, which would add a cycle to a
+  taken branch. The BIOS code starts at $8080 now, it was $804E after the jump table. An assert in `BIOS.s` checks it too.
+- `userprog/userprg.s` calls `BIOS_DELAY_MS`, its own `delay_ms` is gone.
 - The WozMon variables are declared by the WozMon module, like BASIC's: `wozmon/zeropage_wozmon.s`, in a range that `zeropage.s` reserves for WozMon
   (`WOZMON_ZP_START`, `WOZMON_ZP_END`, $24-$2F), with an assert. They were in `zeropage.s`.
 - **`BIOS_IHEX_SAVE` takes its range in zero page, not in registers:** `BIOS_IHEX_ADDR` (first address) and `BIOS_IHEX_END` (last address, inclusive), 2 bytes

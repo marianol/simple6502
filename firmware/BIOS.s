@@ -7,7 +7,7 @@
 .debuginfo +
 
 VERSION_MAJOR = 0               ; The version number. BIOS_VERSION returns these three numbers
-VERSION_MINOR = 18
+VERSION_MINOR = 19
 VERSION_PATCH = 0
 .define VERSION .sprintf("%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)   ; and the banner has the text
 
@@ -684,7 +684,7 @@ discard_input:
   bra @wait
 
 ; bios_version: BIOS_VERSION
-; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.18.0 is A=0, X=18, Y=0).
+; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.19.0 is A=0, X=19, Y=0).
 bios_version:
   lda #VERSION_MAJOR
   ldx #VERSION_MINOR
@@ -783,6 +783,49 @@ save_ihex:
   sta IHEX_LEN
   rts
 
+; delay_ms: BIOS_DELAY_MS
+; Wait for A milliseconds and do nothing else. A = 0 returns at once and 255 is the longest wait (call it
+; again for more). A, X, Y and ALL the flags come back as they were. It waits by counting cycles, so it
+; assumes the 1.8432 MHz clock of the board.
+;
+;   lda #15
+;   jsr BIOS_DELAY_MS     ; this returns ~15 ms later
+;
+; 1 ms is 1843.2 cycles at 1.8432 MHz. Each ms here takes 1844 cycles, so a delay is never shorter than
+; asked. The call adds 43 cycles (23 us) once, the JSR and RTS and saving and restoring the registers
+; included: N ms take 1844 * N + 43 cycles (0 ms takes 45). Interrupts are not masked, and the 10 ms timer
+; tick adds about 65 cycles each time it comes, which makes a delay about 0.35% longer.
+; Stack: 4 bytes.
+; The branches of the loops must not cross a page ($xx00), a taken branch that crosses one takes a cycle
+; more. The routine is aligned so that it cannot, and the assert at the end checks it.
+.align 64
+delay_ms:
+  php                   ; 3 cycles | keep the flags
+  pha                   ; 3 cycles | keep A, it is the ms count and also the counter below
+  phx                   ; 3 cycles
+  phy                   ; 3 cycles
+  cmp #0                ; 2 cycles | 0 ms: nothing to wait for ('dec A' would wrap it to 256)
+  beq @done             ; 2/3 cycles
+@ms:                    ; --- one ms is 1844 cycles ---
+  ldy #6                ; 2 cycles | outer loop 6 times
+@outer:
+  ldx #60               ; 2 cycles | inner loop 60 times, 5 cycles each (299 in all)
+@inner:
+  dex                   ; 2 cycles
+  bne @inner            ; 2/3 cycles
+  dey                   ; 2 cycles
+  bne @outer            ; 2/3 cycles | the two loops take 6 * (2 + 299 + 2 + 3) - 1 = 1835 cycles
+  nop                   ; 2 cycles | pads the ms to 1844 cycles
+  dec A                 ; 2 cycles | ms left
+  bne @ms               ; 2/3 cycles
+@done:
+  ply                   ; 4 cycles
+  plx                   ; 4 cycles
+  pla                   ; 4 cycles
+  plp                   ; 4 cycles
+  rts                   ; 6 cycles
+delay_ms_end:
+.assert (delay_ms >> 8) = ((delay_ms_end - 1) >> 8), lderror, "delay_ms crosses a page boundary, its timing would be wrong"
 ; ### Hex & ASCII Helpers ###
 
 ; get_hex_byte:

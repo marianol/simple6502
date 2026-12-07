@@ -42,8 +42,8 @@ BIOS routines are in the jump table below, and the zero page has its own map in 
 
 | Address | Size | What |
 |---|---|---|
-| $8000-$804A | 75 B | **BIOS jump table**: the public entry points programs call, 25 `JMP`s of 3 bytes ($8000 is the cold start) |
-| $804B-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, interrupt handler, and the WozMon commands (`R`, `L`, `S`, `I`, `K`, which do not fit in WozMon's own space). It uses about 1.4 KB of this, the rest is empty (filled with $00) and free for more BIOS |
+| $8000-$804D | 78 B | **BIOS jump table**: the public entry points programs call, 26 `JMP`s of 3 bytes ($8000 is the cold start) |
+| $8080-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, interrupt handler, and the WozMon commands (`R`, `L`, `S`, `I`, `K`, which do not fit in WozMon's own space). It uses about 1.4 KB of this, the rest is empty (filled with $00) and free for more BIOS |
 | $CC00-$DBFF | 4 KB | **Krusader**: editor, assembler, disassembler and debugger. Entry point at $CC00 (monitor command `K`) |
 | $DC00-$FEFF | about 9 KB | **MS BASIC**. Entry points at $DC00 (cold start) and $DC03 (warm start). A little free space at the end |
 | $FF00-$FFF9 | 250 B | **WozMon**, the monitor: its three entry points at $FF00 ([wozmon/](../wozmon/README.md)) |
@@ -127,6 +127,7 @@ equate there too or the build fails.
 | $8042 | `BIOS_IHEX_SAVE` | Send memory as an Intel HEX stream (the monitor `S` command): `BIOS_IHEX_ADDR` = first address, `BIOS_IHEX_END` = last address, inclusive, in zero page |
 | $8045 | `BIOS_SERIAL_WAIT` | Wait for a byte from serial, no echo (A = the byte, X and Y preserved) |
 | $8048 | `BIOS_VERSION` | The BIOS version: A = major, X = minor, Y = patch |
+| $804B | `BIOS_DELAY_MS` | Wait A milliseconds (0-255). A, X, Y and the flags are kept |
 
 ```asm
 .include "bios_jumptable.inc"
@@ -190,7 +191,8 @@ defined. In this BIOS:
 | `BIOS_VIA_SET_DDR` | X = VIA index, Y = port (0 = A, 1 = B), A = direction bits (1 = output) | | A, X, Y | clear = done. Set = failed: no such VIA, VIA not found, or port not 0 or 1 | 5 | A failed call does nothing. |
 | `BIOS_VIA_READ` | X = VIA index, Y = port | A = the value | X, Y | the same | 5 | |
 | `BIOS_VIA_WRITE` | X = VIA index, Y = port, A = the value | | A, X, Y | the same | 5 | |
-| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.18.0 is A=0, X=18, Y=0. |
+| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.19.0 is A=0, X=19, Y=0. |
+| `BIOS_DELAY_MS` | A = milliseconds, 0 to 255 (0 returns at once) | | A, X, Y and **all the flags** | | 4 | Counts cycles at 1.8432 MHz: N ms take 1844 * N + 43 cycles, never shorter than asked. The 10 ms timer tick makes it about 0.35% longer. For more than 255 ms call it again. |
 | `BIOS_BASIC_COLD` | | | | | | Does not return. MS BASIC cold start (new program, memory cleared). Sets `BASIC_STARTED`. |
 | `BIOS_BASIC_WARM` | | | | | | Does not return. Keeps the program and variables. Only after BASIC has been started and nothing overwrote its zero page (check `BASIC_STARTED`, the monitor `I` command does). |
 | `BIOS_KRUSADER` | | | | | | Does not return. Starts Krusader. |
@@ -250,6 +252,19 @@ supported, the LF is ignored and the line never ends. Set the terminal to send C
         ldx #'>'                    ; the prompt
         jsr BIOS_SERIAL_GETLINE     ; the line is in IN_BUF, Y = its length
 ```
+
+## Delay
+
+`BIOS_DELAY_MS` waits A milliseconds and does nothing else, 0 to 255 of them (0 returns at once). A, X, Y and all the flags come back as they were, so it can go anywhere:
+
+```asm
+        lda #15
+        jsr BIOS_DELAY_MS       ; about 15 ms later
+```
+
+It counts cycles, so it needs the 1.8432 MHz clock of the board. Each millisecond takes 1844 cycles (1843.2 are one ms), so it is never shorter than asked, and the
+call itself adds 43 cycles once. Interrupts are not masked: the 10 ms timer tick adds about 65 cycles each time, about 0.35% to a delay. For a wait that
+does not depend on the clock speed, or more than a quarter of a second, use the jiffy clock below.
 
 ## Jiffy clock
 

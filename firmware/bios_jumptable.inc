@@ -53,6 +53,7 @@ BIOS_IHEX_LOAD      = BIOS_JUMPTABLE + 21*3 ; $803F load an Intel HEX stream fro
 BIOS_IHEX_SAVE      = BIOS_JUMPTABLE + 22*3 ; $8042 send memory as an Intel HEX stream (the monitor S command): BIOS_IHEX_ADDR = first address, BIOS_IHEX_END = last address, inclusive, both in zero page. Carry clear. A, X, Y not preserved
 BIOS_SERIAL_WAIT    = BIOS_JUMPTABLE + 23*3 ; $8045 wait for a byte from serial, no echo (blocking). A = the byte, X and Y preserved
 BIOS_VERSION        = BIOS_JUMPTABLE + 24*3 ; $8048 the BIOS version: A = major, X = minor, Y = patch
+BIOS_DELAY_MS       = BIOS_JUMPTABLE + 25*3 ; $804B wait A milliseconds (0-255, 0 returns at once). A, X, Y and the flags are preserved. Counts cycles at 1.8432 MHz, 1844 per ms + 43 per call
 
 
 

@@ -38,6 +38,7 @@
 ; 22    $8042    J_IHEX_SAVE   - send memory as an Intel HEX stream (the range is in zero page, BIOS_IHEX_ADDR and BIOS_IHEX_END)
 ; 23    $8045    J_SERIAL_WAIT - wait for a byte from serial, no echo (A = the byte)
 ; 24    $8048    J_VERSION     - the BIOS version: A = major, X = minor, Y = patch
+; 25    $804B    J_DELAY_MS    - wait A milliseconds (A, X, Y and the flags are kept)
 ;
 ; The equates for these addresses live in bios_jumptable.inc for programs to
 ; include. The .asserts at the end of this file stop the build if the two get
@@ -70,6 +71,7 @@ J_IHEX_LOAD:   jmp load_ihex        ; slot 21 $803F
 J_IHEX_SAVE:   jmp save_ihex        ; slot 22 $8042
 J_SERIAL_WAIT: jmp serial_in_raw    ; slot 23 $8045
 J_VERSION:     jmp bios_version     ; slot 24 $8048
+J_DELAY_MS:    jmp delay_ms         ; slot 25 $804B
 
 ; Keep MONITOR as an alias for existing code that referenced it.
 MONITOR = J_MONITOR
@@ -101,6 +103,7 @@ MONITOR = J_MONITOR
 .assert J_IHEX_SAVE   = BIOS_IHEX_SAVE,   lderror, "jump table slot 22 does not match bios_jumptable.inc"
 .assert J_SERIAL_WAIT = BIOS_SERIAL_WAIT, lderror, "jump table slot 23 does not match bios_jumptable.inc"
 .assert J_VERSION     = BIOS_VERSION,     lderror, "jump table slot 24 does not match bios_jumptable.inc"
+.assert J_DELAY_MS    = BIOS_DELAY_MS,    lderror, "jump table slot 25 does not match bios_jumptable.inc"
 .assert IHEX_END = BIOS_IHEX_END, lderror, "IHEX_END in zeropage.s does not match BIOS_IHEX_END in bios_jumptable.inc"
 .assert IHEX_ADDR = BIOS_IHEX_ADDR, lderror, "IHEX_ADDR in zeropage.s does not match BIOS_IHEX_ADDR in bios_jumptable.inc"
 .assert IHEX_ADDR = IHEX_END + 2, lderror, "IHEX_ADDR must follow IHEX_END (Krusader copies both in one loop)"

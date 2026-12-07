@@ -20,7 +20,7 @@ MONITOR, SERIAL_OUT, SERIAL_HEX, OUT_CRLF = JT + 1 * 3, JT + 2 * 3, JT + 5 * 3, 
 GET_TOCKS = JT + 12 * 3
 SERIAL_GETLINE, SERIAL_NIBBLE, WOZ_RUNLINE = JT + 17 * 3, JT + 18 * 3, JT + 19 * 3
 KRUSADER, IHEX_LOAD, IHEX_SAVE = JT + 20 * 3, JT + 21 * 3, JT + 22 * 3
-SERIAL_WAIT, VERSION = JT + 23 * 3, JT + 24 * 3
+SERIAL_WAIT, VERSION, DELAY_MS = JT + 23 * 3, JT + 24 * 3, JT + 25 * 3
 SERIAL_IN, SERIAL_STR, SERIAL_POLL = JT + 3 * 3, JT + 4 * 3, JT + 7 * 3
 VIA_CONFIG, VIA_SET_DDR, VIA_READ, VIA_WRITE = JT + 13 * 3, JT + 14 * 3, JT + 15 * 3, JT + 16 * 3
 # zero page and RAM
@@ -319,6 +319,8 @@ class TestContract(BoardTest):
         self.check('GETLINE (prompt)', SERIAL_GETLINE, 'X', 6, typed='abc\r', a=GETLINE_PROMPT | GETLINE_UPPER)
         self.check('GET_TOCKS', GET_TOCKS, '', 1)
         self.check('VERSION', VERSION, '', 0)
+        self.check('DELAY_MS', DELAY_MS, 'AXY', 4, a=3)
+        self.check('DELAY_MS (0)', DELAY_MS, 'AXY', 4, a=0)
         for name, addr, xx, yy in (('VIA_CONFIG', VIA_CONFIG, 0, 0), ('VIA_SET_DDR', VIA_SET_DDR, 0, 1),
                                    ('VIA_READ', VIA_READ, 0, 0), ('VIA_WRITE', VIA_WRITE, 0, 1),
                                    ('VIA_WRITE bad port', VIA_WRITE, 0, 2), ('VIA_READ bad index', VIA_READ, 1, 0)):
@@ -383,6 +385,39 @@ class TestContract(BoardTest):
         for addr in (JT + 10 * 3, JT + 11 * 3):
             r = self.b.call(addr, a=1, x=2, y=3)
             self.assertEqual((r.a, r.x, r.y, r.out, r.stack), (1, 2, 3, '', 0))
+
+
+class TestDelay(BoardTest):
+    """BIOS_DELAY_MS: A milliseconds, counted in cycles. N ms take 1844 * N + 43 cycles (0 ms takes 45), see the manual."""
+    def cycles(self, ms, **kw):
+        c = self.b.cpu
+        before = c.processorCycles
+        r = self.b.call(DELAY_MS, a=ms, x=0x12, y=0x34, **kw)
+        return c.processorCycles - before, r
+
+    def test_the_time_of_a_delay(self):
+        for ms in (0, 1, 2, 10, 100, 255):
+            n, r = self.cycles(ms)
+            want = 45 if ms == 0 else 1844 * ms + 43
+            # the JSR the test does not count, and the cycles of a call are the ones of the routine: a few of difference at most
+            self.assertAlmostEqual(n, want, delta=12 + ms, msg='%d ms: %d cycles, expected about %d' % (ms, n, want))
+            self.assertGreaterEqual(n, 1843.2 * ms, '%d ms must not be shorter than asked' % ms)
+
+    def test_registers_and_all_the_flags_are_kept(self):
+        for p in (0x20, 0xFF, 0x24, 0xE3):                      # carry, zero, negative, overflow, decimal, interrupt in different mixes
+            for ms in (0, 1, 5):
+                n, r = self.cycles(ms, p=p)
+                self.assertEqual((r.a, r.x, r.y), (ms, 0x12, 0x34))
+                self.assertEqual(r.p | 0x30, p | 0x30, 'ms=%d, flags %02X' % (ms, p))
+
+    def test_it_stays_inside_one_page(self):
+        lblpath = os.path.join(os.path.dirname(ROM), 'simple6502.lbl')
+        if not os.path.exists(lblpath):
+            self.skipTest('no label file next to the ROM (the link already checks it with an assert)')
+        lbl = open(lblpath).read()
+        start = int(re.search(r'al 00([0-9A-F]{4}) \.delay_ms\n', lbl).group(1), 16)
+        end = int(re.search(r'al 00([0-9A-F]{4}) \.delay_ms_end\n', lbl).group(1), 16)
+        self.assertEqual(start >> 8, (end - 1) >> 8)
 
 
 class TestWozRunline(BoardTest):
