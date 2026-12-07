@@ -35,7 +35,7 @@
 ; 19    $8039    J_WOZ_RUNLINE - run the WozMon line at A (low) / X (high) (carry clear = line run, set = bad input)
 ; 20    $803C    J_KRUSADER    - start Krusader, the editor/assembler/disassembler
 ; 21    $803F    J_IHEX_LOAD   - load an Intel HEX stream from serial
-; 22    $8042    J_IHEX_SAVE   - send memory as an Intel HEX stream (PTR_TX = start, A/X = end)
+; 22    $8042    J_IHEX_SAVE   - send memory as an Intel HEX stream (the range is in zero page, BIOS_IHEX_ADDR and BIOS_IHEX_END)
 ; 23    $8045    J_SERIAL_WAIT - wait for a byte from serial, no echo (A = the byte)
 ; 24    $8048    J_VERSION     - the BIOS version: A = major, X = minor, Y = patch
 ;
@@ -67,7 +67,7 @@ J_SERIAL_NIBBLE: jmp serial_out_nibble ; slot 18 $8036
 J_WOZ_RUNLINE: jmp WOZMON_RUNLINE_START ; slot 19 $8039  WozMon's own entry, $FF06
 J_KRUSADER:    jmp KRUSADER_START   ; slot 20 $803C  Krusader's own entry, $CC00
 J_IHEX_LOAD:   jmp load_ihex        ; slot 21 $803F
-J_IHEX_SAVE:   jmp ihex_save_range  ; slot 22 $8042
+J_IHEX_SAVE:   jmp save_ihex        ; slot 22 $8042
 J_SERIAL_WAIT: jmp serial_in_raw    ; slot 23 $8045
 J_VERSION:     jmp bios_version     ; slot 24 $8048
 
@@ -101,6 +101,9 @@ MONITOR = J_MONITOR
 .assert J_IHEX_SAVE   = BIOS_IHEX_SAVE,   lderror, "jump table slot 22 does not match bios_jumptable.inc"
 .assert J_SERIAL_WAIT = BIOS_SERIAL_WAIT, lderror, "jump table slot 23 does not match bios_jumptable.inc"
 .assert J_VERSION     = BIOS_VERSION,     lderror, "jump table slot 24 does not match bios_jumptable.inc"
+.assert IHEX_END = BIOS_IHEX_END, lderror, "IHEX_END in zeropage.s does not match BIOS_IHEX_END in bios_jumptable.inc"
+.assert IHEX_ADDR = BIOS_IHEX_ADDR, lderror, "IHEX_ADDR in zeropage.s does not match BIOS_IHEX_ADDR in bios_jumptable.inc"
+.assert IHEX_ADDR = IHEX_END + 2, lderror, "IHEX_ADDR must follow IHEX_END (Krusader copies both in one loop)"
 .assert PTR_TX = BIOS_PTR_TX, lderror, "PTR_TX in zeropage.s does not match BIOS_PTR_TX in bios_jumptable.inc"
 .assert MACHINE_CONFIG = BIOS_MACHINE_CONFIG, lderror, "MACHINE_CONFIG in zeropage.s does not match BIOS_MACHINE_CONFIG in bios_jumptable.inc"
 .assert BRK_VECTOR = BIOS_BRK_VECTOR, lderror, "BRK_VECTOR in zeropage.s does not match BIOS_BRK_VECTOR in bios_jumptable.inc"

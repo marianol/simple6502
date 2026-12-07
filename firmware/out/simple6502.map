@@ -1,18 +1,18 @@
 Modules list:
 -------------
 BIOS.o:
-    ZEROPAGE          Offs=000000  Size=00001F  Align=00001  Fill=0000
+    ZEROPAGE          Offs=000000  Size=000018  Align=00001  Fill=0000
     HEADER            Offs=000000  Size=00004B  Align=00001  Fill=0000
-    BIOS              Offs=000000  Size=00045E  Align=00001  Fill=0000
+    BIOS              Offs=000000  Size=00044E  Align=00001  Fill=0000
     RESETVECTORS      Offs=000000  Size=000006  Align=00001  Fill=0000
 WOZMON.o:
-    ZEROPAGE          Offs=00001F  Size=000029  Align=00001  Fill=0000
+    ZEROPAGE          Offs=000018  Size=00001E  Align=00001  Fill=0000
     WOZHEADER         Offs=000000  Size=000009  Align=00001  Fill=0000
     WOZMON            Offs=000000  Size=0000C2  Align=00001  Fill=0000
-    WOZCMD            Offs=000000  Size=000052  Align=00001  Fill=0000
+    WOZCMD            Offs=000000  Size=000045  Align=00001  Fill=0000
 BASIC.o:
-    CODE              Offs=000000  Size=001D0E  Align=00001  Fill=0000
-    ZEROPAGE          Offs=000048  Size=000096  Align=00001  Fill=0000
+    CODE              Offs=000000  Size=001D0F  Align=00001  Fill=0000
+    ZEROPAGE          Offs=000036  Size=00008F  Align=00001  Fill=0000
     BASHEADER         Offs=000000  Size=000006  Align=00001  Fill=0000
     VECTORS           Offs=000000  Size=000088  Align=00001  Fill=0000
     KEYWORDS          Offs=000000  Size=0000EB  Align=00001  Fill=0000
@@ -22,7 +22,7 @@ BASIC.o:
     INIT              Offs=000000  Size=0000F7  Align=00001  Fill=0000
     EXTRA             Offs=000000  Size=000032  Align=00001  Fill=0000
 KRUSADER.o:
-    KRUSADER          Offs=000000  Size=000FFA  Align=00001  Fill=0000
+    KRUSADER          Offs=000000  Size=000FF7  Align=00001  Fill=0000
     KRUSHEADER        Offs=000000  Size=000003  Align=00001  Fill=0000
 
 
@@ -31,20 +31,20 @@ Segment list:
 Name                   Start     End    Size  Align
 ----------------------------------------------------
 DUMMY                 000000  000046  000047  00001
-ZEROPAGE              000000  0000DD  0000DE  00001
+ZEROPAGE              000000  0000C4  0000C5  00001
 HEADER                008000  00804A  00004B  00001
-BIOS                  00804B  0084A8  00045E  00001
-WOZCMD                0084A9  0084FA  000052  00001
+BIOS                  00804B  008498  00044E  00001
+WOZCMD                008499  0084DD  000045  00001
 KRUSHEADER            00CC00  00CC02  000003  00001
-KRUSADER              00CC03  00DBFC  000FFA  00001
+KRUSADER              00CC03  00DBF9  000FF7  00001
 BASHEADER             00DC00  00DC05  000006  00001
 VECTORS               00DC06  00DC8D  000088  00001
 KEYWORDS              00DC8E  00DD78  0000EB  00001
 ERROR                 00DD79  00DE68  0000F0  00001
-CODE                  00DE69  00FB76  001D0E  00001
-CHRGET                00FB77  00FB93  00001D  00001
-INIT                  00FB94  00FC8A  0000F7  00001
-EXTRA                 00FC8B  00FCBC  000032  00001
+CODE                  00DE69  00FB77  001D0F  00001
+CHRGET                00FB78  00FB94  00001D  00001
+INIT                  00FB95  00FC8B  0000F7  00001
+EXTRA                 00FC8C  00FCBD  000032  00001
 WOZHEADER             00FF00  00FF08  000009  00001
 WOZMON                00FF09  00FFCA  0000C2  00001
 RESETVECTORS          00FFFA  00FFFF  000006  00001

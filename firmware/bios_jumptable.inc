@@ -50,7 +50,7 @@ BIOS_SERIAL_NIBBLE  = BIOS_JUMPTABLE + 18*3 ; $8036 transmit the low nibble of A
 BIOS_WOZ_RUNLINE    = BIOS_JUMPTABLE + 19*3 ; $8039 run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE, < 255 chars. Carry clear = line run, set = bad input (or an L command with a checksum error). A, X, Y not preserved. The I and K commands do not return
 BIOS_KRUSADER       = BIOS_JUMPTABLE + 20*3 ; $803C start Krusader, the editor/assembler/disassembler (monitor command K)
 BIOS_IHEX_LOAD      = BIOS_JUMPTABLE + 21*3 ; $803F load an Intel HEX stream from serial into memory (the monitor L command). Prints OK or CKSUM ERR. Carry clear = OK, set = checksum error. A, X, Y not preserved
-BIOS_IHEX_SAVE      = BIOS_JUMPTABLE + 22*3 ; $8042 send memory as an Intel HEX stream (the monitor S command): BIOS_PTR_TX = first address, A (low) / X (high) = last address, inclusive. A, X, Y not preserved
+BIOS_IHEX_SAVE      = BIOS_JUMPTABLE + 22*3 ; $8042 send memory as an Intel HEX stream (the monitor S command): BIOS_IHEX_ADDR = first address, BIOS_IHEX_END = last address, inclusive, both in zero page. Carry clear. A, X, Y not preserved
 BIOS_SERIAL_WAIT    = BIOS_JUMPTABLE + 23*3 ; $8045 wait for a byte from serial, no echo (blocking). A = the byte, X and Y preserved
 BIOS_VERSION        = BIOS_JUMPTABLE + 24*3 ; $8048 the BIOS version: A = major, X = minor, Y = patch
 
@@ -65,7 +65,12 @@ SD_ERR              = $00               ; no card, or the initialization failed
 SD_MMC              = $01               ; MMC card
 SD_SDSC             = $02               ; SD card up to 2 GB, byte addressed
 SD_SDHC             = $03               ; SDHC and SDXC card, block addressed
-; PTR_TX, in zero page: the string pointer of BIOS_SERIAL_STR (low byte first), and the start address of BIOS_IHEX_SAVE.
+; The range of BIOS_IHEX_SAVE, in zero page, 2 bytes each (low byte first). Set both before the call, the routine does not take registers. BIOS_IHEX_ADDR
+; advances as the records go out. BIOS_IHEX_END comes first and BIOS_IHEX_ADDR follows it, so a caller that has its range in two adjacent pairs can
+; copy it in one loop. WozMon uses these bytes as its own pointers, so its S command copies nothing.
+BIOS_IHEX_END       = $30
+BIOS_IHEX_ADDR      = $32
+; PTR_TX, in zero page: the string pointer of BIOS_SERIAL_STR (low byte first). The BIOS changes it when it prints its own messages.
 BIOS_PTR_TX         = $E7
 ; BASIC_STARTED, in zero page: non-zero once BASIC has been cold started. A program that overwrites the BASIC
 ; variables (Krusader does) must clear it, so that the monitor I command cold starts BASIC.

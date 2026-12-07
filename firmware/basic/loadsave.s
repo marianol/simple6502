@@ -12,17 +12,16 @@
 ; ----------------------------------------------------------------------------
 SAVE:
         lda     TXTTAB
-        sta     BIOS_PTR_TX             ; first address
+        sta     BIOS_IHEX_ADDR          ; first address
         lda     TXTTAB+1
-        sta     BIOS_PTR_TX+1
+        sta     BIOS_IHEX_ADDR+1
         sec
         lda     VARTAB                  ; last address, inclusive: VARTAB-1
         sbc     #$01
-        pha
+        sta     BIOS_IHEX_END
         lda     VARTAB+1
         sbc     #$00
-        tax
-        pla
+        sta     BIOS_IHEX_END+1
         jmp     BIOS_IHEX_SAVE          ; its RTS returns to the statement dispatcher
 ; ----------------------------------------------------------------------------
 ; "LOAD" STATEMENT

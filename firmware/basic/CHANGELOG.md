@@ -5,6 +5,10 @@ All notable changes to this Simple6502 fork of
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.4]
+### Changed
+- `SAVE` (`loadsave.s`) sets the range in `BIOS_IHEX_ADDR` and `BIOS_IHEX_END` for `BIOS_IHEX_SAVE` (it was `BIOS_PTR_TX` and A/X). Needs the BIOS of this version.
+- `ref/simple6502_ref.bin` was rebuilt.
 ## [0.1.3]
 ### Changed
 - `MONRDKEY`, `MONRDKEY2` (`extra.s`) and the Ctrl-C check (`iscntc.s`) follow the BIOS carry convention, which changed in BIOS 0.17.0:

@@ -690,23 +690,10 @@ bios_version:
   ldx #VERSION_MINOR
   ldy #VERSION_PATCH
   rts
-; ihex_save_range: BIOS_IHEX_SAVE
-; Public way to call save_ihex.
-;   PTR_TX = first address, A (low) / X (high) = last address, inclusive.
-; Returns carry clear. Overwrites A, X, Y.
-ihex_save_range:
-  sta IHEX_END_L    ; end address low
-  stx IHEX_END_H    ; end address high
-  lda PTR_TX
-  sta IHEX_ADDR_L   ; start address
-  lda PTR_TX_H
-  sta IHEX_ADDR_H
-  jsr save_ihex
-  clc               ; it cannot fail: carry clear
-  rts
-; save_ihex:
+; save_ihex: BIOS_IHEX_SAVE
 ; Emit memory as an Intel HEX stream over the serial port.
-; The range is in IHEX_ADDR (the first address) and IHEX_END (the last one, inclusive).
+; The range is in zero page: IHEX_ADDR (the first address) and IHEX_END (the last one, inclusive), set by the caller.
+; Returns carry clear, it cannot fail.
 ; Writes 16-byte type 00 data records followed by a type 01 EOF record.
 ; Uses IHEX_* zero page scratch. Overwrites A, X, Y.
 save_ihex:
@@ -770,6 +757,7 @@ save_ihex:
   lda #>eofRec
   sta PTR_TX_H
   jsr serial_out_str
+  clc               ; it cannot fail: carry clear
   rts
 ; @calc_len: how many bytes to emit this record (1..16), bounded by end addr
 @calc_len:

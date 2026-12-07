@@ -212,15 +212,8 @@ RUNSUB:         JMP     (XAML)         ; run at the last XAM address
 CMDLOAD:
                 JSR     BIOS_IHEX_LOAD ; carry: clear = loaded, set = checksum error. It is the result of the command
                 BRA     WOZ_EXIT
-CMDSAVE:
-                LDA     STL            ; the range was set with the block syntax, START.END S
-                STA     BIOS_PTR_TX    ; BIOS_IHEX_SAVE: PTR_TX = first address
-                LDA     STH
-                STA     BIOS_PTR_TX+1
-                LDA     L              ; and A (low), X (high) = last address
-                LDX     H
-                JSR     BIOS_IHEX_SAVE
-                CLC                    ; the command ran: carry clear
+CMDSAVE:                               ; The range was set with the block syntax, START.END S: START is in STL/STH and END in L/H,
+                JSR     BIOS_IHEX_SAVE ; the bytes BIOS_IHEX_SAVE reads (zeropage_wozmon.s). Nothing to copy. Carry clear: the command ran
 WOZ_EXIT:       PLA                    ; Ends an R, L or S command. COMMANDS was called from WOZ_RUNLINE, so drop its
                 PLA                    ; return address and return to the caller of WOZ_RUNLINE. The carry is the result
                 RTS                    ; of the command

@@ -25,6 +25,7 @@ SERIAL_IN, SERIAL_STR, SERIAL_POLL = JT + 3 * 3, JT + 4 * 3, JT + 7 * 3
 VIA_CONFIG, VIA_SET_DDR, VIA_READ, VIA_WRITE = JT + 13 * 3, JT + 14 * 3, JT + 15 * 3, JT + 16 * 3
 # zero page and RAM
 TOCKS, PTR_TX, BASIC_STARTED, MACHINE_CONFIG, BRK_VECTOR, SD_TYPE = 0xE0, 0xE7, 0xE9, 0xEA, 0xEC, 0xEE
+IHEX_END, IHEX_ADDR = 0x30, 0x32               # the range of BIOS_IHEX_SAVE, in zero page
 IN_BUF = 0x0200
 GETLINE_NOECHO, GETLINE_UPPER, GETLINE_PROMPT = 0x80, 0x40, 0x20
 BEL, BS, ESC = '\x07', '\x08', '\x1b'
@@ -180,8 +181,9 @@ class TestGetline(BoardTest):
 
 class TestIntelHex(BoardTest):
     def save(self, start, end):
-        self.b.poke(PTR_TX, bytes([start & 0xFF, start >> 8]))
-        return self.b.call(IHEX_SAVE, a=end & 0xFF, x=end >> 8, y=0x77)
+        self.b.poke(IHEX_ADDR, bytes([start & 0xFF, start >> 8]))
+        self.b.poke(IHEX_END, bytes([end & 0xFF, end >> 8]))
+        return self.b.call(IHEX_SAVE, a=0x11, x=0x22, y=0x77)       # the registers are not inputs
 
     def test_save_ranges(self):
         for start, n in ((0x0400, 1), (0x0400, 15), (0x0400, 16), (0x0400, 17), (0x04F8, 40), (0x0400, 259), (0x20F0, 32)):
@@ -325,13 +327,13 @@ class TestContract(BoardTest):
 
     def test_the_wozmon_and_intel_hex_routines_stack(self):
         line = lambda s: (lambda b: b.poke(0x0500, s.encode() + b'\x00'))
-        self.check('WOZ_RUNLINE store', WOZ_RUNLINE, '', 14, a=0, x=5, setup=line('400:11'))
-        self.check('WOZ_RUNLINE block', WOZ_RUNLINE, '', 14, a=0, x=5, setup=line('400.440'))
-        self.check('WOZ_RUNLINE S', WOZ_RUNLINE, '', 14, a=0, x=5, setup=line('400.440S'))
-        self.check('WOZ_RUNLINE L', WOZ_RUNLINE, '', 14, a=0, x=5, setup=line('L'), typed=hex_stream(0x0600, b'\x01\x02'))
+        self.check('WOZ_RUNLINE store', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('400:11'))
+        self.check('WOZ_RUNLINE block', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('400.440'))
+        self.check('WOZ_RUNLINE S', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('400.440S'))
+        self.check('WOZ_RUNLINE L', WOZ_RUNLINE, '', 12, a=0, x=5, setup=line('L'), typed=hex_stream(0x0600, b'\x01\x02'))
         self.check('IHEX_LOAD', IHEX_LOAD, '', 5, typed=hex_stream(0x0600, bytes(range(40))))
         self.check('IHEX_LOAD (error)', IHEX_LOAD, '', 5, typed=hex_stream(0x0600, bytes(range(40)), bad_checksum=True))
-        self.check('IHEX_SAVE', IHEX_SAVE, '', 10, a=0x0F, x=0x05, setup=lambda b: b.poke(PTR_TX, b'\x00\x05'))
+        self.check('IHEX_SAVE', IHEX_SAVE, '', 8, setup=lambda b: (b.poke(IHEX_ADDR, b'\x00\x05'), b.poke(IHEX_END, b'\x0F\x05')))
 
     def test_serial_str_keeps_ptr_tx(self):
         self.b.poke(0x0500, b'hi\x00')
@@ -368,8 +370,9 @@ class TestContract(BoardTest):
         self.assertFalse(self.b.call(IHEX_LOAD, typed=hex_stream(0x0600, b'\x01')).carry)
         self.assertTrue(self.b.call(IHEX_LOAD, typed=hex_stream(0x0600, b'\x01', bad_checksum=True)).carry)
         # Intel HEX save cannot fail: clear
-        self.b.poke(PTR_TX, b'\x00\x05')
-        self.assertFalse(self.b.call(IHEX_SAVE, a=0x0F, x=0x05, p=0x21).carry)           # even if the caller had it set
+        self.b.poke(IHEX_ADDR, b'\x00\x05')
+        self.b.poke(IHEX_END, b'\x0F\x05')
+        self.assertFalse(self.b.call(IHEX_SAVE, p=0x21).carry)           # even if the caller had it set
         # WOZ_RUNLINE: clear = the line ran, set = bad input
         self.line_at(0x0500, '400:11')
         self.assertFalse(self.b.call(WOZ_RUNLINE, a=0, x=5, p=0x21).carry)
@@ -433,6 +436,15 @@ class TestWozRunline(BoardTest):
         self.assertFalse(r.carry)
         records, eof = hex_records(r.out)
         self.assertEqual((records, eof), ([(0x0400, b'\x01\x02\x03')], True))
+
+    def test_save_command_leaves_nothing_to_copy(self):
+        # WozMon's STL/STH and L/H are the bytes BIOS_IHEX_SAVE reads: START.END leaves them where the routine wants them
+        self.b.poke(0x0400, b'\xAA\xBB\xCC\xDD')
+        self.run_line('400.403')
+        self.assertEqual(self.b.peek(IHEX_ADDR, 2), b'\x00\x04')           # STL/STH = START
+        self.assertEqual(self.b.peek(IHEX_END, 2), b'\x03\x04')            # L/H = END
+        r = self.run_line('400.403S')
+        self.assertEqual(hex_records(r.out)[0], [(0x0400, b'\xAA\xBB\xCC\xDD')])
 
     def test_load_command(self):
         self.line_at(0x0500, 'L')

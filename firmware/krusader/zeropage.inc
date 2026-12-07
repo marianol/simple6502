@@ -3,10 +3,9 @@
 ; the global symbol table pointers (6 bytes) are at $5C-$61 instead of $E9-$EE, because
 ; $E9 and $EA are BASIC_STARTED and MACHINE_CONFIG, $EB is GETLINE_FLAGS and $EC-$ED are the BRK vector.
 ;
-; Krusader's variables overlap the BIOS monitor ($24-$2D WozMon with WOZ_LINE, $30-$35 Intel HEX,
-; $40-$46 register print) and BASIC ($4A-$DD). None of them run at the same time as Krusader, and
+; Krusader's variables overlap the BIOS monitor ($24-$29 WozMon, $30-$37 Intel HEX) and BASIC ($4A-$DD). None of them run at the same time as Krusader, and
 ; their variables are initialised by each of them when they start. The ! command runs WozMon's parser
-; in the middle of a Krusader session: it overwrites $29-$2D, which Krusader only uses while it
+; in the middle of a Krusader session: it overwrites $29 and $30, which Krusader only uses while it
 ; assembles or searches a table, so it does no harm between commands. The BIOS system variables
 ; ($E0-$EE: TOCKS, RAM_SIZE, the RX pointers, PTR_TX, BASIC_STARTED, MACHINE_CONFIG,
 ; GETLINE_FLAGS, the BRK vector and SD_TYPE) are never touched. BASIC's variables are overwritten, so the

@@ -99,13 +99,13 @@ GETKEY:
 ; ---------------------------------------------------------------------------
 PCMD1:
         JSR TOEND               ; CURLNL,H = the end of the source
-        LDA SRCSTL
-        STA BIOS_PTR_TX         ; first address
-        LDA SRCSTH
-        STA BIOS_PTR_TX+1
-        LDA CURLNL              ; last address, inclusive
-        LDX CURLNH
+        LDX #$03                ; the range of BIOS_IHEX_SAVE is BIOS_IHEX_END (last address) and BIOS_IHEX_ADDR (first address)
+@COPY:  LDA CURLNL,X            ; and Krusader has CURLNL,H (the end) and SRCSTL,H (the start) in the same order: copy the 4 bytes
+        STA BIOS_IHEX_END,X
+        DEX
+        BPL @COPY
         JMP BIOS_IHEX_SAVE      ; returns to our caller
+.assert SRCSTL = CURLNL+2, error, "Krusader's CURLNL and SRCSTL are not in the order the S command copies"
 ; ---------------------------------------------------------------------------
 ; PCMD2, the shell O command: open a source, load an Intel HEX stream from the serial port.
 ; The records go to the addresses they carry, a source saved with S goes back to where it was.

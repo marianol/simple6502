@@ -5,7 +5,7 @@ This is based on the https://github.com/mist64/msbasic project. The source was c
 The files BASIC shares with the BIOS are in the parent folder (`firmware/`): `simple6502.cfg`, `bios_jumptable.inc` and `zeropage.s`. To avoid name clashes, the two BASIC files that had the same names as BIOS files were renamed: `defines_basic.s` and `zeropage_basic.s`.
 
 
-Version **0.1.3**, see [CHANGELOG.md](CHANGELOG.md) for the history.
+Version **0.1.4**, see [CHANGELOG.md](CHANGELOG.md) for the history.
 
 ## Simple6502 Port
 

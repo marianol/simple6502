@@ -124,7 +124,7 @@ equate there too or the build fails.
 | $8039 | `BIOS_WOZ_RUNLINE` | Run the WozMon line at A (low) / X (high): null-terminated, UPPER CASE. Carry clear = line run, set = bad input. A, X, Y not preserved |
 | $803C | `BIOS_KRUSADER` | Start Krusader, the editor / assembler / disassembler. Does not return |
 | $803F | `BIOS_IHEX_LOAD` | Load an Intel HEX stream from serial into memory (the monitor `L` command). Carry clear = OK, set = checksum error |
-| $8042 | `BIOS_IHEX_SAVE` | Send memory as an Intel HEX stream (the monitor `S` command): `BIOS_PTR_TX` = first address, A (low) / X (high) = last address, inclusive |
+| $8042 | `BIOS_IHEX_SAVE` | Send memory as an Intel HEX stream (the monitor `S` command): `BIOS_IHEX_ADDR` = first address, `BIOS_IHEX_END` = last address, inclusive, in zero page |
 | $8045 | `BIOS_SERIAL_WAIT` | Wait for a byte from serial, no echo (A = the byte, X and Y preserved) |
 | $8048 | `BIOS_VERSION` | The BIOS version: A = major, X = minor, Y = patch |
 
@@ -164,9 +164,8 @@ defined. In this BIOS:
 - **Registers:** A, X and Y are preserved only where the table says so. Everything else may change.
 - **Stack:** the bytes used below the return address, measured in the tests, at their worst. It does not include the interrupt.
 - **Zero page:** the routines use the BIOS zero page. Some of it is state that the BIOS keeps between calls, and some is volatile: any BIOS call may change it,
-  so do not keep anything there. The map marks each variable. `PTR_TX` is the one a program meets: it is an input of `BIOS_SERIAL_STR`
-  and `BIOS_IHEX_SAVE`, and the BIOS changes it when it prints its own messages (the Intel HEX routines do). Set it before every call that uses
-  it and do not expect it to be as you left it. The addresses are in [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
+  so do not keep anything there. The map marks each variable. `PTR_TX` is the one a program meets: it is an input of `BIOS_SERIAL_STR`,
+  and the BIOS changes it when it prints its own messages (the Intel HEX routines do). Set it before every call and do not expect it to be as you left it. The addresses are in [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md).
 
 ### Reference
 
@@ -185,7 +184,7 @@ defined. In this BIOS:
 | `BIOS_SERIAL_GETLINE` | A = `GETLINE_*` flags (0 = defaults). X = prompt character if `GETLINE_PROMPT` | `IN_BUF` = the line, null-terminated. Y = its length (0-127) | X | | 6 | Waits for CR. Uses all of `IN_BUF` (128 bytes). A and Y change, A is not a result. |
 | `BIOS_WOZ_RUNLINE` | A (low), X (high) = the line: null-terminated, upper case, under 255 characters | | none | **clear = the line was run** (an `R` or `S` that ended counts, and an `L` that loaded). **Set = bad input**, the rest of the line is ignored, **or an `L` with a checksum error** | 14 + the program for `R` | Uses the WozMon zero page variables. `I` and `K` do not return. `L` and `S` use the serial port and the registers of the Intel HEX routines. The carry the program of an `R` leaves is not passed on: it is clear. |
 | `BIOS_IHEX_LOAD` | the stream, typed on the terminal | | none | **clear = loaded** (after the EOF record). **Set = checksum error** | 5 | Waits for the EOF record. Prints `Paste Intel HEX..`, and `OK` or `CKSUM ERR`. After an error it discards what is still arriving until the line has been quiet for about 100 ms. The records before the error, and the data of that record, are in memory. `PTR_TX` changes. |
-| `BIOS_IHEX_SAVE` | `PTR_TX` = first address. A (low), X (high) = last address, inclusive | | none | **clear** (it cannot fail) | 10 | `PTR_TX` changes. If the last address is below the first, only the EOF record is sent. |
+| `BIOS_IHEX_SAVE` | `BIOS_IHEX_ADDR` = first address, `BIOS_IHEX_END` = last address, inclusive (2 bytes each in zero page, set them before the call, no registers) | | none | **clear** (it cannot fail) | 8 | `BIOS_IHEX_ADDR` advances as the records go out, and `PTR_TX` changes. If the last address is below the first, only the EOF record is sent. |
 | `BIOS_GET_TOCKS` | | A = low, X = middle, Y = high byte of the 10 ms counter | | | 1 | Without a VIA the counter does not run and reads 0. I flag kept. |
 | `BIOS_VIA_CONFIG` | X = VIA index (0 = VIA1) | | A, X, Y | clear = found and initialized. Set = failed | 1 | |
 | `BIOS_VIA_SET_DDR` | X = VIA index, Y = port (0 = A, 1 = B), A = direction bits (1 = output) | | A, X, Y | clear = done. Set = failed: no such VIA, VIA not found, or port not 0 or 1 | 5 | A failed call does nothing. |
@@ -363,16 +362,20 @@ The monitor `L` and `S` commands are also in the jump table, so a program can lo
 - `BIOS_IHEX_LOAD`: prints `Paste Intel HEX..`, loads the stream the terminal sends (each record goes to the address it carries) and prints `OK`
   at the EOF record, or `CKSUM ERR` for a record with a bad checksum (the bytes of the records before it, and of that one, are in memory by then).
   Carry is clear after `OK` and set after `CKSUM ERR`. A, X and Y are not preserved.
-- `BIOS_IHEX_SAVE`: `BIOS_PTR_TX` = the first address, A (low) and X (high) = the last address, inclusive. It sends 16-byte records
-  and the EOF record. A, X and Y are not preserved.
+- `BIOS_IHEX_SAVE`: the range is in zero page, `BIOS_IHEX_ADDR` = the first address and `BIOS_IHEX_END` = the last address, inclusive, 2 bytes each,
+  low byte first. There are no register inputs. `BIOS_IHEX_END` comes first and `BIOS_IHEX_ADDR` follows it, so a caller that has its range in two
+  adjacent pairs can copy it in one loop, and WozMon uses these bytes as its own pointers so that its `S` command copies nothing. It sends 16-byte
+  records and the EOF record. A, X and Y are not preserved.
 
 ```asm
         lda #<$2000
-        sta BIOS_PTR_TX
+        sta BIOS_IHEX_ADDR      ; save $2000-$20FF
         lda #>$2000
-        sta BIOS_PTR_TX+1
-        lda #<$20FF         ; save $2000-$20FF
-        ldx #>$20FF
+        sta BIOS_IHEX_ADDR+1
+        lda #<$20FF
+        sta BIOS_IHEX_END
+        lda #>$20FF
+        sta BIOS_IHEX_END+1
         jsr BIOS_IHEX_SAVE
 ```
 

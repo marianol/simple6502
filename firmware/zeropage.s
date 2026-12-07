@@ -9,8 +9,8 @@
 ;
 ; The BIOS variables are of two kinds. STATE is kept between calls: TOCKS, RAM_SIZE, the RX pointers, BASIC_STARTED,
 ; MACHINE_CONFIG, BRK_VECTOR and SD_TYPE. VOLATILE is scratch that any BIOS call may change, nobody can rely on it being preserved:
-; PTR_TX (also an input of BIOS_SERIAL_STR and BIOS_IHEX_SAVE: set it before each call), GETLINE_FLAGS, and the Intel HEX
-; and register print blocks. The WozMon variables are volatile too, they are declared by the WozMon module. Each variable below says which it is.
+; PTR_TX (an input of BIOS_SERIAL_STR: set it before each call, the BIOS changes it when it prints its own messages), GETLINE_FLAGS,
+; and the Intel HEX block (also the input of BIOS_IHEX_SAVE). The WozMon variables are volatile too, they are declared by the WozMon module. Each variable below says which it is.
 ;
 ; Layout rules:
 ;  - Each block is anchored with .org at a FIXED address and its variables
@@ -18,7 +18,7 @@
 ;    table, e.g. BIOS_SERIAL_STR reads PTR_TX) rely on these addresses.
 ;  - Several labels in front of one .res are aliases of the same bytes
 ;    (TOCKS and TOCKS_L, PTR_TX and PTR_TX_L ...).
-;  - WozMon relies on XAML/XAMH, STL/STH and L/H being adjacent, in that order (wozmon/zeropage_wozmon.s).
+;  - WozMon relies on the two bytes of each pair (XAML/XAMH, STL/STH, L/H) being adjacent (wozmon/zeropage_wozmon.s).
 ;  - BASIC owns BASIC_ZP_START..BASIC_ZP_END. It declares its variables in
 ;    basic/zeropage_basic.s. It shares RAM_SIZE with the BIOS (BASIC's MEMSIZ).
 ;
@@ -50,10 +50,17 @@ ZP_START:
 .assert * <= WOZMON_ZP_START, error, "zero page: block at $00 runs into the range reserved for WozMon"
 
 ; ----------------------------------------------------------------------------
-; $30-$37 Intel HEX load/save scratch
+; $30-$37 Intel HEX load/save
+; IHEX_END and IHEX_ADDR are the range of BIOS_IHEX_SAVE, an input of the routine (public, see bios_jumptable.inc). WozMon
+; uses these same bytes as its STL/STH and L/H, so its S command calls the routine without copying anything.
 ; ----------------------------------------------------------------------------
 .org $30
-IHEX_ADDR:              ; load: the address of the record. Save: the next address to send (LO/HI)
+IHEX_END:               ; save: the last address to send, inclusive (LO/HI). Then IHEX_ADDR, in this order (Krusader copies both in one loop)
+IHEX_END_L:
+  .res 1
+IHEX_END_H:
+  .res 1
+IHEX_ADDR:              ; save: the first address to send, it advances as the records go out. Load: the address of the record (LO/HI)
 IHEX_ADDR_L:
   .res 1
 IHEX_ADDR_H:
@@ -66,34 +73,7 @@ IHEX_SUM:               ; running checksum accumulator
   .res 1
 IHEX_TMP:               ; general scratch
   .res 1
-IHEX_END:               ; save: the last address to send, inclusive (LO/HI)
-IHEX_END_L:
-  .res 1
-IHEX_END_H:
-  .res 1
-.assert * <= $40, error, "zero page: Intel HEX block runs into the register print variables"
-
-; ----------------------------------------------------------------------------
-; $40-$46 monitor register print
-; ----------------------------------------------------------------------------
-.org $40
-P_STATUS:
-PC_REG_H:
-  .res 1
-PC_REG_L:
-  .res 1
-SP_REG:
-  .res 1
-A_REG:
-  .res 1
-X_REG:
-  .res 1
-Y_REG:
-  .res 1
-SR_REG:
-  .res 1
-.assert * <= BASIC_ZP_START, error, "zero page: register print block runs into the BASIC variables"
-
+.assert * <= BASIC_ZP_START, error, "zero page: Intel HEX block runs into the BASIC variables"
 ; ----------------------------------------------------------------------------
 ; BASIC_ZP_START-BASIC_ZP_END: reserved for BASIC.
 ; ----------------------------------------------------------------------------
@@ -118,7 +98,7 @@ PTR_RD_RX_BUF:          ; RX Read Buffer Pointer
   .res 1
 PTR_WR_RX_BUF:          ; RX Write Buffer Pointer
   .res 1
-PTR_TX:                 ; VOLATILE. Transmit string pointer (input of BIOS_SERIAL_STR), start address of BIOS_IHEX_SAVE.
+PTR_TX:                 ; VOLATILE. Transmit string pointer (input of BIOS_SERIAL_STR).
                         ; The BIOS changes it when it prints its own messages: set it before every call
 PTR_TX_L:
   .res 1

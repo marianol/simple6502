@@ -12,8 +12,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Changed
 - The WozMon variables are declared by the WozMon module, like BASIC's: `wozmon/zeropage_wozmon.s`, in a range that `zeropage.s` reserves for WozMon
   (`WOZMON_ZP_START`, `WOZMON_ZP_END`, $24-$2F), with an assert. They were in `zeropage.s`.
-- The BIOS Intel HEX save does not use WozMon's variables any more (it used `XAML`, `STL` and `L`): it has its own in the Intel HEX block, `IHEX_ADDR` as
-  the working address and the new `IHEX_END`. The BIOS does not depend on a module's variables now.
+- **`BIOS_IHEX_SAVE` takes its range in zero page, not in registers:** `BIOS_IHEX_ADDR` (first address) and `BIOS_IHEX_END` (last address, inclusive), 2 bytes
+  each, in the Intel HEX block of `zeropage.s` (`IHEX_END` first, then `IHEX_ADDR`). It was `PTR_TX` and A/X. `PTR_TX` is now only the input of `BIOS_SERIAL_STR`.
+  WozMon's `STL`/`STH` and `L`/`H` are these same bytes (aliases in `zeropage_wozmon.s`), so its `S` command calls the routine without copying anything, and the
+  BIOS does not depend on a module's variables. Programs that call it set the two pairs first: BASIC `SAVE` and Krusader's `S` are changed (Krusader copies its
+  4 bytes in one loop, which saved 3 bytes). The routine is `save_ihex` itself, 2 bytes less stack (8).
+- The unused "monitor register print" block of the zero page (`PC_REG` ... `SR_REG`, 7 bytes) is gone.
 - The zero page map lists every address, the other documents link to it.
 ## [0.18.0]
 ### Changed
