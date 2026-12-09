@@ -17,8 +17,10 @@
 # If you move this folder to its own repo, copy bios_jumptable.inc next to this
 # script, or run with BIOS_INC=/path/to/firmware.
 #
-# LOADADDR is where the program is loaded (default 0x0300, the RAM start in
-# simple6502_RAM-Only.cfg). The program must be linked for that address.
+# LOADADDR is where the program is loaded. By default it is the start of the RAM region in
+# simple6502_RAM-Only.cfg, which is also where the program is linked, so changing the cfg is
+# enough. Set LOADADDR (for example LOADADDR=0x1000) only to load it somewhere else, the
+# program is linked for the address in the cfg and will not run anywhere else.
 
 set -o errexit
 set -o nounset
@@ -32,7 +34,10 @@ cd "$(dirname "$0")"
 
 ldconfig='simple6502_RAM-Only.cfg'
 bios_inc="${BIOS_INC:-..}"
-loadaddr="${LOADADDR:-0x0300}"
+# the load address comes from the cfg, the same file the program is linked with, so that they cannot differ
+cfg_start="$(sed -n 's/^[[:space:]]*RAM:[[:space:]]*start[[:space:]]*=[[:space:]]*\$\([0-9A-Fa-f]*\).*/\1/p' "$ldconfig" | head -1)"
+[[ -n "$cfg_start" ]] || { echo "Error: no RAM region start found in $ldconfig" 1>&2; exit 1; }
+loadaddr="${LOADADDR:-0x$cfg_start}"
 dir="out"
 if [[ ! -e "$dir" ]]; then
     mkdir "$dir"

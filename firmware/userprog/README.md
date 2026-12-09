@@ -18,20 +18,20 @@ To run it on the board or in the emulator:
 
 1. In the monitor type `L`, then paste the `.hex` file. Each record carries its own
    address, and a bad record stops the load with `CKSUM ERR`.
-2. Type `0300 R` to run it. An `RTS` returns to the monitor.
+2. Type the load address and `R` to run it (`1000 R` now, the address is in the cfg and the `make_usr.sh` output lists the labels). An `RTS` returns to the monitor.
 
 ## Files
 
 - `userprg.s`: the scratchpad program (VIA test, bit-banged SPI, SD card init).
 - `simple6502_RAM-Only.cfg`: linker config. The program goes in the `USR_PROGRAM`
-  segment, which starts at $0300 (WozMon's input buffer is at $0200).
+  segment, which starts at the `RAM` region of the cfg ($1000 now. WozMon's input buffer is at $0200).
 - `SPI_prg.txt`: notes from an SPI test session (marked v0.6.1): a hex dump of the
   assembled program from $0300 and its linker labels.
 
 ## Load address
 
-The default is $0300. `LOADADDR=0x0400 ./make_usr.sh` changes the address in the `.hex`,
-but the program is linked for the address in the cfg (`RAM` start), so change both together.
+The program is linked for the start of the `RAM` region in `simple6502_RAM-Only.cfg`, and `make_usr.sh` takes the address of the `.hex` from the same line,
+so to move the program change that one line. (`LOADADDR=0x2000 ./make_usr.sh` forces another address in the `.hex` only, the program would not run there.)
 
 ## Calling the BIOS
 
@@ -52,9 +52,8 @@ copy `bios_jumptable.inc` here, or run with `BIOS_INC=/path/to/firmware`.
 
 This folder does not use the BIOS zero page map. Check `../docs/ZEROPAGE_MAP.md` before
 using zero page locations. What the map lists as free is scratch for your programs, you are in
-charge of not colliding with what you use. The rest is used by the BIOS, WozMon and the monitor
-($00, $24-$2B, $30-$35, $40-$46, $E0-$EA) and by BASIC ($4A-$DD). WozMon and BASIC never run
-together with a program of yours.
+charge of not colliding with what you use. The rest is used by the BIOS, WozMon, the monitor, BASIC and Krusader (the map says who uses what,
+and which BIOS variables are volatile).
 
 ## Requirements
 
