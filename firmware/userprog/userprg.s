@@ -199,56 +199,63 @@ SPI_CS1_disable:
   pla
   rts
 
-; ======== 
+; *********
 
 ; SD_init: 
-; Initialize SD card into SPI mode, expects VIA SPI_PORT to be already initialized
-; 
-; Exit: Carry Clear (CLC) = Success (BIOS_SD_TYPE initialized and in SPI MODE)
-;       Carry Set   (SEC) = Failure
+; Initialize SD card into SPI mode. Need to have the
+; Uses: SPI_transfer, SPI_CS1_enable, SPI_CS1_disable, BIOS_PTR_TX, BIOS_SD_TYPE
+; Exit: Carry Clear (CLC) = Success (BIOS_SD_TYPE populated)
+;       Carry Set   (SEC) = Failure (BIOS_SD_TYPE = SD_ERR)
+; ============================================================================
 SD_init:
+  ; init Debug by loadign 0 in ZP $00 > DELETE ME
+  lda #$00
+  sta $00
+
+  ; Configure VIA1 Port A directions (Outputs: CLK, CS, MOSI; Input: MISO)
+  jsr SPI_setup
+        ;lda #(SPI_CLK | SPI_CS | SPI_MOSI)
+        ;sta SPI_DDR
+
   lda #SD_ERR
   sta BIOS_SD_TYPE
 
-  ; 1. Power-on sync to wake the SD Card in SPI Mode
-  ; CS high (disabled), send >= 74 dummy clocks with MOSI High
-  ; Can't use SPI_tranfer since thay will bring CS low when sending the byte
-  ldx #80           ; send 80 clock pulses
-  sd_idle_clocks    ; send x clocks wirh CS_HIGH
-  jsr debug_led     ; Debug 1
+  ; 1. Power-on sync: CS=1, MOSI=1 for 80 clock pulses (>= 74 required)
+  ldx #80
+  jsr SD_idle_clocks        ; send X clocks with CS High
 
-  ; 2. Send CMD0 (GO_IDLE_STATE) 
-  ; Now with the SD_Card enabled (CS low) -> expect R1 = $01 as a response
+  jsr debug_led ; DEBUG DELETE ME
+  
+  ; 2. Send CMD0 (GO_IDLE_STATE) with CS low -> expect R1 = $01
   jsr SPI_CS1_enable
   lda #<sd_cmd0
   ldx #>sd_cmd0
-  jsr SD_send_cmd   ; R1 in A or $FF on timeout
-  cmp #$01          ; Success? R1 = $01 
-  jsr debug_led     ; Debug 2
+  jsr SD_send_cmd
+  cmp #$01
   bne @fail
-  jsr debug_led     ; Debug 3
+
+  jsr debug_led ; DEBUG DELETE ME
 
   ; 3. Send CMD8 (SEND_IF_COND) to check for SDv2+
   lda #<sd_cmd8
   ldx #>sd_cmd8
   jsr SD_send_cmd
-  cmp #$01          ; Success? R1 = $01 
-  jsr debug_led     ; Debug 4
-  bne @legacy_init_debug  ; If illegal command ($05), card is SDv1 or MMC 
-                    ; I am assuming here i got a $5 may need to actually check
-  ; fall though on Sucess
-  ; Read remaining 4 bytes of R7 response (expecting $00, $00, $01, $AA)
-  jsr SPI_read_byte       ; Byte 1 (discard)
-  jsr SPI_read_byte       ; Byte 2 (discard)
-  jsr SPI_read_byte       ; Byte 3 (voltage accepted)
   cmp #$01
-  jsr debug_led     ; Debug 5
+  bne @legacy_init        ; If illegal command ($05), card is SDv1 or MMC
+
+  jsr debug_led ; DEBUG DELETE ME
+
+  ; Read remaining 4 bytes of R7 response (expecting $00, $00, $01, $AA)
+  jsr spi_read_byte       ; Byte 1 (discard)
+  jsr spi_read_byte       ; Byte 2 (discard)
+  jsr spi_read_byte       ; Byte 3 (voltage accepted)
+  cmp #$01
   bne @fail
-  jsr SPI_read_byte       ; Byte 4 (echo pattern)
+  jsr spi_read_byte       ; Byte 4 (echo pattern)
   cmp #$AA
-  jsr debug_led     ; Debug 6
   bne @fail
-  ; fall though on Sucess
+
+  jsr debug_led ; DEBUG DELETE ME
 
   ; 4. SDv2+ Loop: Send CMD55 + ACMD41 until R1 = $00
   ldy #$FF                ; Outer timeout counter
@@ -260,89 +267,82 @@ SD_init:
   ldx #>sd_cmd55
   jsr SD_send_cmd
   cmp #$01
-  bne @sdv2_fail_pop      ; command failed
-  ; fall though on CMD55 Sucess
-  ; send ACMD41
+  bne @fail_pop
+
   lda #<sd_acmd41
   ldx #>sd_acmd41
   jsr SD_send_cmd
-  plx                     ; Restore inner timeout counter if we branch we want a clean stack for the rts
-  cmp #$00                ; check R1
-  beq @check_ocr          ; R1 = $00 means card is ready!
-  ; fall though on Card NOT Ready
+  beq @check_ocr_pop      ; Z flag already set if R1 == $00!
+
+  plx                     ; Restore inner timeout counter
   dex
   bne @sdv2_wait
   dey
   bne @sdv2_outer
-  jsr debug_led     ; Debug 7
-  jsr debug_led     ; Debug 8
-  beq @fail               ; Timed out after 65,536 iterations - did I went overboard here? 
+  beq @fail               ; Timed out >> this is 65535 loops do I need to wait that much????
 
-@sdv2_fail_pop:
-  jsr debug_led     ; Debug 7
-  plx                     ; do I need this?? I think is to chean uo the stack for the RTS
-  jmp @fail  ; now just fallstrough
+@check_ocr_pop:
+  plx                     ; Balance stack before continuing - loop counter is still in the stack
 
-@legacy_init_debug: ; remove after debug and let the other fall trough
-  bra @legacy_init  
-
-; @Fail is here so all baranches can reach in range (-128..127)
-@fail:  ; initialization Failure
-  sta $0280
-  jsr SPI_CS1_disable
-  jsr SPI_read_byte       ; Extra 8 clocks to let card release MISO
-  sec                     ; Set carry = Error
-  rts
+  jsr debug_led ; DEBUG DELETE ME
 
   ; 5. Send CMD58 (READ_OCR) to check CCS bit (Bit 30 -> Bit 6 of first OCR byte)
 @check_ocr:
-  jsr debug_led     ; Debug 7
-  jsr debug_led     ; Debug 8
-  jsr debug_led     ; Debug 9
   lda #<sd_cmd58
   ldx #>sd_cmd58
   jsr SD_send_cmd
-  bne @fail               ; Expect R1 = $00
-  jsr debug_led     ; Debug 10
+  bne @fail               ; Expect R1 == $00
 
-  jsr SPI_read_byte       ; OCR Bits 31..24
+  jsr spi_read_byte       ; OCR Bits 31..24
   pha                     ; Save top OCR byte
-  jsr SPI_read_byte       ; OCR Bits 23..16 (discard)
-  jsr SPI_read_byte       ; OCR Bits 15..8  (discard)
-  jsr SPI_read_byte       ; OCR Bits 7..0   (discard)
+  jsr spi_read_byte       ; OCR Bits 23..16 (discard)
+  jsr spi_read_byte       ; OCR Bits 15..8  (discard)
+  jsr spi_read_byte       ; OCR Bits 7..0   (discard)
 
   pla
   and #%01000000          ; Test Bit 30 (Card Capacity Status)
-  jsr debug_led     ; Debug 11
   beq @is_sdsc            ; 0 = SDSC (byte-addressed)
 
-  jsr debug_led     ; Debug 12
   lda #SD_SDHC            ; 1 = SDHC/SDXC (block-addressed)
   sta BIOS_SD_TYPE
   jmp @done
 
+; moving Fail here to see if we get there w/debugs
+@fail_pop:
+  plx
+@fail:
+  sta $280    ; DEBUG DELETE ME
+  jsr SPI_CS1_disable
+  ldx #8                  ; 8 trailing clocks with CS=1
+  jsr SD_idle_clocks
+  sec                     ; Set carry = Error
+  rts
+
+
   ; 6. Legacy SDv1 / MMC Initialization (when CMD8 is rejected)
 @legacy_init:
-  lda #$F0      ; debug mark with F0 legacy
-  sta $7F20     ; set led to F0
+  ; DEBUG set LEDs to 11110000 
+  ldy $F0           
+  sty $7F20
+  ; END Debug
+
   ldy #$FF
 @sdv1_outer:
   ldx #$FF
 @sdv1_wait:
-  phx                     ; Save the loop counter since we need to use X to send the command
+  phx
   lda #<sd_cmd55
   ldx #>sd_cmd55
   jsr SD_send_cmd
-  cmp #$01                ; Sucess?
+  cmp #$01
   bne @try_mmc_pop        ; If CMD55 fails, fall back to CMD1 (MMC)
-  ; We have an SDv1
+
   lda #<sd_acmd41
   ldx #>sd_acmd41
   jsr SD_send_cmd
-  plx                     
-  cmp #$00
-  beq @is_sdsc            ; R1 == $00 -> SDSC ready
+  beq @is_sdsc_pop        ; Z flag already set if R1 == $00!
 
+  plx
   dex
   bne @sdv1_wait
   dey
@@ -360,53 +360,54 @@ SD_init:
   lda #<sd_cmd1
   ldx #>sd_cmd1
   jsr SD_send_cmd
-  plx
-  cmp #$00
-  beq @is_mmc             ; R1 == $00 -> MMC ready
+  beq @is_mmc_pop         ; Z flag already set if R1 == $00!
 
+  plx
   dex
   bne @mmc_wait
   dey
   bne @mmc_outer
-  beq @fail_debug
+  beq @fail
 
+;@fail_pop:
+;  plx
+;  jmp @fail
+
+@is_mmc_pop:
+  plx
 @is_mmc:
   lda #SD_MMC
   sta BIOS_SD_TYPE
   jmp @set_blocklen
 
+@is_sdsc_pop:
+  plx
 @is_sdsc:
-  jsr debug_led     ; Debug 13
   lda #SD_SDSC
   sta BIOS_SD_TYPE
+
+  jsr debug_led ; DEBUG DELETE ME
 
   ; 7. Force 512-byte block size on SDSC/MMC cards using sd_cmdbsz (CMD16)
 @set_blocklen:
   lda #<sd_cmdbsz
   ldx #>sd_cmdbsz
   jsr SD_send_cmd
-  jsr debug_led     ; Debug 14
-  bne @fail_debug               ; Expect R1 == $00
-  ;; change to @fail once I remove debug
+  bne @fail               ; Expect R1 == $00
+
 @done:
-  lda $0F
-  sta $7F20
+  jsr debug_led ; DEBUG DELETE ME
   jsr SPI_CS1_disable
-  jsr SPI_read_byte       ; Extra 8 clocks to let card release MISO
+  ldx #8                  ; 8 trailing clocks with CS=1 so card releases MISO
+  jsr SD_idle_clocks
   clc                     ; Clear carry = Success
   rts
 
-@fail_debug:
-  sta $0280
-  jsr SPI_CS1_disable
-  jsr SPI_read_byte       ; Extra 8 clocks to let card release MISO
-  sec                     ; Set carry = Error
-  rts
 
-; sd_idle_clocks: Toggle SCLK X times while keeping CS=1 and MOSI=1
+; SD_idle_clocks: Toggle SCLK X times while keeping CS=1 and MOSI=1
 ; Entry: X = number of clock pulses to send
 ; Clobbers: A, X
-sd_idle_clocks:
+SD_idle_clocks:
   lda #(SPI_MOSI_HI | SPI_CS1_DIS) ; CS=1, MOSI=1, SCLK=0
   sta SPI_PORT
 @clk_loop:
@@ -418,19 +419,6 @@ sd_idle_clocks:
   ; SCLK frequency = 108.4 kHz so it is in the tolerance of the SD card init
   rts
 
-
-; Debug with LEDs
-debug_led:
-  pha
-  php
-  clc
-  lda $00
-  adc #$01
-  sta $7F20
-  sta $00
-  plp
-  pla
-  rts
 
 ; This section should g into the SD card docs:
 ; Response Format (R1)
@@ -448,53 +436,65 @@ debug_led:
 ;       the preceding 5 bytes—usually a sign of a bit-shift, wrong SPI mode, or wiring noise.
 
 
-; SD_send_cmd: 
-; Sends 6-byte command expects the command bytestream pointer in A (low byte) / X (high byte)
-; CS line must be properly asserted before calling uses expects BIOS_PTR_TX in ZP to store the cmd pointer
-;
-; Does not preserve registers
-; Returns: A = R1 response byte ($FF is timed out/card busy)
+; SD_send_cmd: Sends 6-byte command pointed to by A (low) / X (high)
+; Uses: BIOS_PTR_TX (2 bytes in Zero Page)
+; Clobbers: A, X, Y
+; Exit: A = R1 response byte ($FF if timed out), Z flag reflects A == $00
 SD_send_cmd:
-  sta BIOS_PTR_TX
-  stx BIOS_PTR_TX+1
+        sta BIOS_PTR_TX
+        stx BIOS_PTR_TX+1
 
-  ; Send 1 dummy byte before command (gives card 8 clocks to settle)
-  jsr SPI_read_byte
+        ; Send 1 dummy byte before command (gives card 8 clocks to settle)
+        jsr spi_read_byte
 
-  ; Transmit 6 command bytes 
-  ldy #$00                ; index for the command to be sent
+        ; Transmit 6 command bytes (SPI_transfer preserves X and Y)
+        ldy #$00
 @tx_loop:
-  lda (BIOS_PTR_TX),y
-  jsr SPI_transfer        ; send byte
-  iny
-  cpy #$06                ; have we sent 6?
-  bne @tx_loop
+        lda (BIOS_PTR_TX),y
+        jsr SPI_transfer
+        iny
+        cpy #$06
+        bne @tx_loop
 
-  ldx #$08                ; Poll up to 8 times for R1 response (MSB = 0)
+        ; Poll up to 8 times for R1 response (MSB = 0)
+        ldx #$08
 @rx_loop:
-  jsr SPI_read_byte       ; receives one byte using SPI_Transfer (half duplex MOSI High)
-  bpl @got_r1             ; Branch if Bit 7 == 0 (indicating a valid R1)
-  dex
-  bne @rx_loop            ; timeout after 8 tries
-  ; send the last Response back 
-  ; may not be bad to set the LEDs with the last response as a debug
+        jsr spi_read_byte
+        bpl @got_r1             ; Branch if Bit 7 == 0 (valid R1)
+        dex
+        bne @rx_loop
 @got_r1:
+        cmp #$00                ; Guarantee Z flag reflects A == $00 on return
+        rts
+
+
+; spi_read_byte: Clocks out $FF to read 1 byte from MISO
+; Preserves: X, Y
+; ============================================================================
+spi_read_byte:
+        lda #$FF
+        jmp SPI_transfer
+
+
+
+; *********
+
+; Debug with LEDs
+debug_led:
+  pha
+  php
+  clc
+  lda $00
+  adc #$01
+  sta $7F20
+  sta $00
+  plp
+  pla
   rts
 
-; SPI_read_byte: 
-; Stub to read 1 byte from MISO with MOSI High ($FF)
-; 
-; Preserves: X, Y
-; Returns: A = received byte
-SPI_read_byte:
-  lda #$FF                ; sent a $FF setting MOSI high
-  jmp SPI_transfer        ; jumps to SPI_transfer using its RTS to return to the caller
-
-
-; ======================
 
 ; SPI_send_byte:
-; Sends byte in $20 via SPI handles CS for you. 
+; Test routine thay sends byte in $20 via SPI handles CS for you. 
 ; this is for testing, and uses ZP to make test easy via WozMon
 SPI_send_byte:
     jsr SPI_CS1_enable
