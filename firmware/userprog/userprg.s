@@ -121,6 +121,13 @@ SPI_setup:
   rts               ; SPI_setup
 
 
+; SPI_read_byte: Clocks out $FF to read 1 byte from MISO
+; Preserves: X, Y
+; ============================================================================
+SPI_read_byte:
+  lda #$FF            ; Load dummy byte ($FF)
+  ; Fall straight through into SPI_transfer!
+
 ; SPI_transfer:
 ; send the byte in the Accumulator via SPI using MODE 0 and returns the received byte in A
 ; the CS line must be properly asserted before calling
@@ -250,12 +257,12 @@ SD_init:
   jsr debug_led ; DEBUG DELETE ME
 
   ; Read remaining 4 bytes of R7 response (expecting $00, $00, $01, $AA)
-  jsr spi_read_byte       ; Byte 1 (discard)
-  jsr spi_read_byte       ; Byte 2 (discard)
-  jsr spi_read_byte       ; Byte 3 (voltage accepted)
+  jsr SPI_read_byte       ; Byte 1 (discard)
+  jsr SPI_read_byte       ; Byte 2 (discard)
+  jsr SPI_read_byte       ; Byte 3 (voltage accepted)
   cmp #$01
   bne @fail
-  jsr spi_read_byte       ; Byte 4 (echo pattern)
+  jsr SPI_read_byte       ; Byte 4 (echo pattern)
   cmp #$AA
   bne @fail
 
@@ -297,11 +304,11 @@ SD_init:
   jsr SD_send_cmd
   bne @fail               ; Expect R1 == $00
 
-  jsr spi_read_byte       ; OCR Bits 31..24
+  jsr SPI_read_byte       ; OCR Bits 31..24
   pha                     ; Save top OCR byte
-  jsr spi_read_byte       ; OCR Bits 23..16 (discard)
-  jsr spi_read_byte       ; OCR Bits 15..8  (discard)
-  jsr spi_read_byte       ; OCR Bits 7..0   (discard)
+  jsr SPI_read_byte       ; OCR Bits 23..16 (discard)
+  jsr SPI_read_byte       ; OCR Bits 15..8  (discard)
+  jsr SPI_read_byte       ; OCR Bits 7..0   (discard)
 
   pla
   and #%01000000          ; Test Bit 30 (Card Capacity Status)
@@ -441,51 +448,135 @@ SD_idle_clocks:
 ;       caused by missing the 74+ wakeup clocks or sending an invalid CRC).
 ;   $09 (%00001001) — Command CRC Error + Idle: The checksum byte ($95) didn't match 
 ;       the preceding 5 bytes—usually a sign of a bit-shift, wrong SPI mode, or wiring noise.
+;
+; SD Card R1 Response Format (CMD0)
+; =================================
+;      7   6   5   4   3   2   1   0
+;    +---+---+---+---+---+---+---+---+
+;    | 0 |   |   |   |   |   |   |   |
+;    +---+---+---+---+---+---+---+---+
+;          ^   ^   ^   ^   ^   ^   ^ 
+;          |   |   |   |   |   |   +--- in idle state
+;          |   |   |   |   |   +------- erase reset
+;          |   |   |   |   +----------- illegal command
+;          |   |   |   +--------------- CRC error
+;          |   |   +------------------- erase sequence error
+;          |   +----------------------- address error
+;          +--------------------------- parameter error
+;
+;
+; SD Card R3 Response Format (5 Bytes - CMD58)
+; ============================================
+;
+; Byte 1 (Bits 39..32): Standard R1 Response ($00 = ready, $01 = idle)
+; Bytes 2-5 (Bits 31..00): 32-bit OCR Register
+;
+;  Byte 1     Byte 2     Byte 3     Byte 4     Byte 5
+; +----------+-----------+-----------+----------+----------+
+; |    R1    | OCR[31:24]| OCR[23:16]| OCR[15:8]| OCR[7:0] |
+; +----------+-----------+-----------+----------+----------+
+;  39......32 31......24 23......16 15......08 07......00
+;
+; Byte 2 (OCR Bits 31..24 - Key Status Flags):
+;   7   6   5   4   3   2   1   0
+; +---+---+---+---+---+---+---+---+
+; |   |   |   |   |   |   |   |   |
+; +---+---+---+---+---+---+---+---+
+;   ^   ^   ^   ^   ^   ^   ^   ^
+;   |   |   |   |   |   |   |   +--- Bit 24 ($01): S18A (Switching to 1.8V)
+;   |   |   |   |   +---+---+------- Bits 27..25: Reserved
+;   |   |   |   +------------------- Bit 28 ($10): Reserved
+;   |   |   +----------------------- Bit 29 ($20): UHS-II Card Status
+;   |   +--------------------------- Bit 30 ($40): CCS (Card Capacity Status)*
+;   +------------------------------- Bit 31 ($80): Power Up Status (Busy)*
+;
+; * Key OCR Bits in Byte 2:
+;   - Bit 31 (Busy): 0 = Card still initializing, 1 = Power-up complete
+;   - Bit 30 (CCS) : 0 = SDSC (byte-addressed), 1 = SDHC/SDXC (512B block-addressed)
+;
+; Byte 3 (OCR Bits 23..16 - Voltage Windows):
+;   7   6   5   4   3   2   1   0
+; +---+---+---+---+---+---+---+---+
+; |   |   |   |   |   |   |   |   |
+; +---+---+---+---+---+---+---+---+
+;   ^   ^   ^   ^   ^   ^   ^   ^
+;   |   |   |   |   |   |   |   +--- Bit 16 ($01): 2.8V - 2.9V
+;   |   |   |   |   |   |   +------- Bit 17 ($02): 2.9V - 3.0V
+;   |   |   |   |   |   +----------- Bit 18 ($04): 3.0V - 3.1V
+;   |   |   |   |   +--------------- Bit 19 ($08): 3.1V - 3.2V
+;   |   |   |   +------------------- Bit 20 ($10): 3.2V - 3.3V
+;   |   |   +----------------------- Bit 21 ($20): 3.3V - 3.4V
+;   |   +--------------------------- Bit 22 ($40): 3.4V - 3.5V
+;   +------------------------------- Bit 23 ($80): 3.5V - 3.6V
+;
+; Byte 4 (OCR Bits 15..08): Bit 15 = 2.7V-2.8V ($80); Bits 14..08 = Reserved
+; Byte 5 (OCR Bits 07..00): Bit 07 = Reserved for Low Voltage; Bits 06..00 = Reserved
+;
+; SD Card R7 Response Format (5 Bytes - CMD8)
+; ============================================
+;
+; Byte 1 (Bits 39..32): Standard R1 Response ($01 = valid in idle state)
+; Byte 2 (Bits 31..24): Command Version (bits 31..28) & Reserved (bits 27..24)
+; Byte 3 (Bits 23..16): Reserved ($00)
+; Byte 4 (Bits 15..08): Voltage Accepted (bits 11..08; $01 = 2.7-3.6V)
+; Byte 5 (Bits 07..00): Echo-back of Check Pattern (typically $AA)
+;
+;  Byte 1     Byte 2     Byte 3     Byte 4     Byte 5
+; +----------+----------+----------+----------+----------+
+; |    R1    | Ver|Rsvd | Reserved |Rsvd|Volt | CheckPat |
+; +----------+----------+----------+----------+----------+
+;  39......32 31......24 23......16 15......08 07......00
+;
+; Byte 4 Voltage Accepted Breakdown (Bits 11..08):
+;   7   6   5   4   3   2   1   0
+; +---+---+---+---+---+---+---+---+
+; | 0 | 0 | 0 | 0 |   |   |   |   |
+; +---+---+---+---+---+---+---+---+
+;                   ^   ^   ^   ^
+;                   |   |   |   +--- $01: 2.7V - 3.6V
+;                   |   |   +------- $02: Reserved for Low Voltage
+;                   |   +----------- $04: Reserved
+;                   +--------------- $08: Reserved
+
 
 
 ; SD_send_cmd: Sends 6-byte command pointed to by A (low) / X (high)
 ; Uses: BIOS_PTR_TX (2 bytes in Zero Page)
 ; Clobbers: A, X, Y
 ; Exit: A = R1 response byte ($FF if timed out), Z flag reflects A == $00
+;       Carry clear on Success, Carry Set on timeout 
 SD_send_cmd:
-        sta BIOS_PTR_TX
-        stx BIOS_PTR_TX+1
+  sta BIOS_PTR_TX
+  stx BIOS_PTR_TX+1
 
-        ; Send 1 dummy byte before command (gives card 8 clocks to settle)
-        jsr spi_read_byte
+  ; Send 1 dummy byte before command (gives card 8 clocks to settle)
+  jsr SPI_read_byte
 
-        ; Transmit 6 command bytes (SPI_transfer preserves X and Y)
-        ldy #$00
+  ; Transmit 6 command bytes (via SPI_transfer)
+  ldy #$00
 @tx_loop:
-        lda (BIOS_PTR_TX),y
-        jsr SPI_transfer
-        iny
-        cpy #$06
-        bne @tx_loop
+  lda (BIOS_PTR_TX),y
+  jsr SPI_transfer
+  iny
+  cpy #$06
+  bne @tx_loop
 
-        ; Poll up to 8 times for R1 response (MSB = 0, ignoring $7F bus glitch)
-        ldx #$00
+  ; Poll up to 8 times for R1 response (MSB = 0, ignoring $7F bus glitch)
+  ldx #$00
 @rx_loop:
-        jsr spi_read_byte
-        sta $0280,x             ; DEBUG: Log response bytes to $0280..$0287
-        ;cmp #$7F                ; Ignore 1-clock MISO enable glitch
-        ;beq @next_rx
-        bpl @got_r1             ; Branch if Bit 7 == 0 (valid R1!)
-@next_rx:
-        inx
-        cpx #$08
-        bne @rx_loop
+  jsr SPI_read_byte
+  sta $0280,x             ; DEBUG: Log response bytes to $0280..$0287
+  bpl @got_r1             ; Branch if Bit 7 == 0 (valid R1!)
+  inx
+  cpx #$08
+  bne @rx_loop
+  sec                     ; set carry to indicate a timeout error
+  rts
 @got_r1:
-        cmp #$00                ; Guarantee Z flag reflects A == $00 on return
-        rts
+  cmp #$00                ; Guarantee Z flag reflects A == $00 on return
+  clc                     ; clear carry to indicate success
+  rts
 
-
-; spi_read_byte: Clocks out $FF to read 1 byte from MISO
-; Preserves: X, Y
-; ============================================================================
-spi_read_byte:
-        lda #$FF
-        jmp SPI_transfer
 
 
 ; Debug with LEDs
