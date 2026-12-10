@@ -81,7 +81,7 @@ Some commands take a time longer than NCR and it responds R1b. It is an R1 respo
 
 ### R1
 
-| bit 0 | bit 1 | bit 2 | bit 3 | bit 4 | bit 5 | bit 6 | bit 7 |
+| bit 7 | bit 6 | bit 5 | bit 4 | bit 3 | bit 2 | bit 1 | bit 0 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Always Zero | Parameter Error | Address Error | Erase sequence Error | Command CRC Error | Illegal command | Erase reset | In IDLE state |
 
@@ -106,11 +106,11 @@ Five bytes in width. The first byte sent is identical to R1. The following four 
 
 R7 is 5 bytes long, and the first byte is identical to R1. Following that we have a command version field, a voltage accepted field, and an "echo-back" of the check pattern we sent in the command. Note that if you are using a first generation card, it will only return R1 with the illegal bit command set.
 
-Bit 0-7:   R1 response
-Bit 8-11:  Command version
-Bit 12-16: Reserved bits
-Bit 17-21: Voltage accepted
-Bit 22-20: Check pattern
+Bits 39..32: R1 response
+Bits 31..28: Command version
+Bits 27..12: Reserved bits
+Bits 11..8:  Voltage accepted
+Bits 7..0:   Check pattern
 
 The Voltage accepted pattern is as follows:
 0b00000001  Voltage 2.7v to 3.3v
@@ -142,3 +142,118 @@ Once a zero comes back, the card is ready, send a CMD16 and set block size to 51
 ## Block Length
 
 Read and write operations are performed on SD cards in blocks of set lengths. Block length can be set in Standard Capacity SD cards using CMD16 (SET_BLOCKLEN). For SDHC and SDXC cards cards the block length is always set to 512 bytes.
+
+## R1 values seen after CMD0
+
+The R1 byte always has bit 7 clear, so a byte with bit 7 set is not a response yet.
+
+| R1 | Meaning |
+|---|---|
+| `$01` | Expected after CMD0. Bit 0 (in idle state) is set: the card received CMD0, entered SPI mode and is idle, ready for CMD8. |
+| `$FF` | The card has not answered yet (MISO stays high, the NCR wait). Clock out dummy `$FF` bytes, typically 1 to 8, with CS still low until a byte with bit 7 clear arrives. |
+| `$05` | Illegal command + idle. An unrecognized command. Often caused by missing the 74+ wake-up clocks or a bad CRC. On CMD8 it means the card is SDv1 or MMC. |
+| `$09` | Command CRC error + idle. The checksum byte did not match, usually a bit shift, wrong SPI mode or wiring noise. |
+
+## R3 layout (CMD58, 5 bytes)
+
+Byte 1 is R1 (`$00` ready, `$01` idle). Bytes 2 to 5 are the 32-bit OCR register, most significant byte first.
+
+```text
+ Byte 1     Byte 2      Byte 3      Byte 4     Byte 5
++----------+-----------+-----------+----------+----------+
+|    R1    | OCR[31:24]| OCR[23:16]| OCR[15:8]| OCR[7:0] |
++----------+-----------+-----------+----------+----------+
+ 39......32 31......24  23......16  15......08 07......00
+```
+
+OCR byte 2 (bits 31..24), the status flags:
+
+```text
+   7   6   5   4   3   2   1   0
+ +---+---+---+---+---+---+---+---+
+ |   |   |   |   |   |   |   |   |
+ +---+---+---+---+---+---+---+---+
+   ^   ^   ^   ^   ^   ^   ^   ^
+   |   |   |   |   |   |   |   +--- Bit 24 ($01): S18A (switching to 1.8V)
+   |   |   |   |   +---+---+------- Bits 27..25: Reserved
+   |   |   |   +------------------- Bit 28 ($10): Reserved
+   |   |   +----------------------- Bit 29 ($20): UHS-II card status
+   |   +--------------------------- Bit 30 ($40): CCS (card capacity status)
+   +------------------------------- Bit 31 ($80): power-up status (busy)
+```
+
+- Bit 31: 0 = card still initializing, 1 = power-up complete.
+- Bit 30 (CCS): 0 = SDSC (byte-addressed), 1 = SDHC/SDXC (512-byte block-addressed).
+
+OCR byte 3 (bits 23..16) is the voltage window, one bit per 0.1V step:
+
+| Bit | Value | Range |
+|---|---|---|
+| 16 | `$01` | 2.8V to 2.9V |
+| 17 | `$02` | 2.9V to 3.0V |
+| 18 | `$04` | 3.0V to 3.1V |
+| 19 | `$08` | 3.1V to 3.2V |
+| 20 | `$10` | 3.2V to 3.3V |
+| 21 | `$20` | 3.3V to 3.4V |
+| 22 | `$40` | 3.4V to 3.5V |
+| 23 | `$80` | 3.5V to 3.6V |
+
+OCR byte 4 (bits 15..8): bit 15 is 2.7V to 2.8V (`$80`), bits 14..8 are reserved. OCR byte 5 (bits 7..0): bit 7 is reserved for low voltage, bits 6..0 are reserved.
+
+## R7 layout (CMD8, 5 bytes)
+
+```text
+ Byte 1     Byte 2      Byte 3     Byte 4      Byte 5
++----------+-----------+----------+-----------+----------+
+|    R1    | Ver | Rsvd| Reserved | Rsvd | Volt| CheckPat |
++----------+-----------+----------+-----------+----------+
+ 39......32 31......24  23......16 15......08  07......00
+```
+
+- Byte 1: R1 (`$01` = valid, in idle state).
+- Byte 2: command version (bits 31..28) and reserved (bits 27..24).
+- Byte 3: reserved (`$00`).
+- Byte 4: voltage accepted in bits 11..8: `$01` = 2.7V to 3.6V, `$02` = reserved for low voltage, `$04` and `$08` reserved.
+- Byte 5: echo of the check pattern sent in the command (`$AA`).
+
+`SD_init` reads the 4 bytes after R1 and checks that byte 4 is `$01` and byte 5 is `$AA`.
+
+## Bit-banged SPI on VIA1 (how it works)
+
+The SPI master is bit-banged on VIA1 port A (`$7F21`), SPI mode 0. Reference: <https://wilsonminesco.com/6502primer/potpourri.html#BITBANG_SPI>
+
+| Pin | Signal |
+|---|---|
+| PA0 | SCLK |
+| PA1 | ~CS1 |
+| PA6 | MISO (input) |
+| PA7 | MOSI |
+
+SCLK and MOSI should have pull-ups so they do not float before `SPI_setup` runs.
+
+Design choices that make the loop short:
+
+- SCLK is toggled with `INC` / `DEC` on the port, since PA0 is the only bit that changes (CS and MOSI are 0 or held by the value written before).
+- MISO is on PA6, so `BIT port` copies it into the V flag and `BVC` / `BVS` tests it.
+- MOSI is on PA7, so the bit to send is the sign of the value written to the port, and `BMI` / `BPL` branch on it.
+
+### Mode 0 and the shift loop
+
+In mode 0 the master changes MOSI while SCLK is low, the card samples MOSI on the rising edge, and the master samples MISO on the rising edge too.
+
+`SPI_transfer` uses A as the shift register in both directions. On each pass `ROL A` shifts the next bit to send out of the MSB into Carry, and the MISO bit read on the previous pass comes in at the LSB. One more `ROL A` after the 8 passes brings in the last bit, so the Carry on entry does not matter. `PLY` and `PLX` change N and Z, so the routine ends with `ORA #$00` to set N and Z from the received byte, as `LDA` would. Callers can then use `BPL` or `BEQ` right after a call. (Without it, the R1 poll in `SD_send_cmd` accepted `$FF` as a response.)
+
+### Timing
+
+Cycle counts are for the W65C02S at 1.8432 MHz, so one cycle is 542.5 ns. The per-line counts are in the comments of `SPI_transfer`.
+
+- One bit takes 37 to 41 cycles depending on the data (the MOSI and MISO bit values change which branches are taken), without delays.
+- `SPI_transfer` has 4 `NOP`s per bit (to let MOSI and MISO settle), 8 cycles more: 45 to 49 cycles per bit, so SCLK is about 37.6 to 41 kHz.
+- A whole call is about 385 to 417 cycles with the `ORA` (about 209 to 226 us), plus 6 cycles for the `JSR`.
+- These counts come from adding up the instruction cycles. They have not been measured on a scope.
+
+`SD_idle_clocks` toggles SCLK with `INC`/`DEC` (6 cycles each), 2 `NOP`s, `DEX` (2) and a taken `BNE` (3): 21 cycles per pulse, about 88 kHz. The SD card needs SCLK of 400 kHz or less during initialization, so both are well inside the limit.
+
+### Testing against an Arduino slave
+
+An Arduino Uno used as an SPI slave needs ~CS toggled after every byte. That forces its SPI hardware bit counter back to 0, so a single glitch cannot corrupt the rest of the stream. A stress test that sent bytes `$00` to `$FF` this way (CS low, transfer, CS high, 100 ms delay, store the received byte) was used for timing and stress testing. It was removed from `userprg.s`.
