@@ -64,12 +64,6 @@ SPI_CS1_EN  = %00000000 ; enable ~CS1 Set Low CLK, MOSI & MISO low
 SPI_PORT    = VIA1_PORTA
 SPI_DDR     = VIA1_DDRA 
 
-; ### SD Card type flags ###
-; now in the BIOS Include
-;SD_ERR  = $00
-;SD_MMC  = $01
-;SD_SDSC = $02
-;SD_SDHC = $03
 
 ; VIA_led_init:
 ; Init VIA Port B as output 
@@ -101,7 +95,7 @@ VIA_led_set:
 
 
 ; SPI_setup:
-; Initialize SPI on VIA port in SPI_PORT 
+; Initialize SPI on VIA port SPI_PORT 
 ; using bit 6 (MISO) as input and the rest as output 
 ; uses SPI_xxx constants Bit 1 is CLK, Bit 7 MOSI, Bit 6 MISO & Bit 2 as CS
 ; Return: None 
@@ -161,6 +155,8 @@ SPI_transfer:
     ; fall through to sample MISO
 @sample_miso:             ; --- SPI is full duplex - Send MOSI and Sample MISO ---
     inc SPI_PORT          ; 6 cycles | SCLK HIGH
+    nop                   ; 2 cycles  | let MISO settle
+    nop                   ; 2 cycles  | let MISO settle
     bit SPI_PORT          ; 4 cycles | Copy MISO (PA6) to Overflow flag (V) 
                           ; also copies bit 7 MOSI to N flag we ignore it
     bvc @miso_low         ; 2/3 cycles | test V for the read value branch on MISO = 0
@@ -202,20 +198,28 @@ SPI_CS1_disable:
 ; *********
 
 ; SD_init: 
-; Initialize SD card into SPI mode. Need to have the
-; Uses: SPI_transfer, SPI_CS1_enable, SPI_CS1_disable, BIOS_PTR_TX, BIOS_SD_TYPE
+; Initialize SD card into SPI Mode O. It saves the card type in ZP BIOS_SD_TYPE with the
+; following flags:
+; SD_ERR  = $00
+; SD_MMC  = $01
+; SD_SDSC = $02
+; SD_SDHC = $03
+; The routie expects the VIA to be initialized properly by SPI_Setup.
+;
+; Uses: SPI_Setup, SPI_transfer, SPI_CS1_enable, SPI_CS1_disable, BIOS_PTR_TX, BIOS_SD_TYPE
 ; Exit: Carry Clear (CLC) = Success (BIOS_SD_TYPE populated)
 ;       Carry Set   (SEC) = Failure (BIOS_SD_TYPE = SD_ERR)
 ; ============================================================================
 SD_init:
   ; init Debug by loadign 0 in ZP $00 > DELETE ME
-  lda #$00
-  sta $00
+  stz $00
 
   ; Configure VIA1 Port A directions (Outputs: CLK, CS, MOSI; Input: MISO)
   jsr SPI_setup
         ;lda #(SPI_CLK | SPI_CS | SPI_MOSI)
         ;sta SPI_DDR
+  
+  jsr debug_led ; DEBUG DELETE ME
 
   lda #SD_ERR
   sta BIOS_SD_TYPE
@@ -311,7 +315,7 @@ SD_init:
 @fail_pop:
   plx
 @fail:
-  sta $280    ; DEBUG DELETE ME
+  sta $290    ; DEBUG DELETE ME
   jsr SPI_CS1_disable
   ldx #8                  ; 8 trailing clocks with CS=1
   jsr SD_idle_clocks
@@ -412,9 +416,12 @@ SD_idle_clocks:
   sta SPI_PORT
 @clk_loop:
   inc SPI_PORT      ; SCLK HIGH - 6 cycke
-  dex               ; Count pulse - 2 cycles 
+  nop
+  nop
   dec SPI_PORT      ; SCLK LOW - 6 cycke
+  dex               ; Count pulse - 2 cycles 
   bne @clk_loop     ; 3 cycles when taken
+  ; Now 19 with the NOPs
   ; Total = 17 cycles per clock pulse @ 1.8432 MHz (~542 ns per cycle)
   ; SCLK frequency = 108.4 kHz so it is in the tolerance of the SD card init
   rts
@@ -456,12 +463,17 @@ SD_send_cmd:
         cpy #$06
         bne @tx_loop
 
-        ; Poll up to 8 times for R1 response (MSB = 0)
-        ldx #$08
+        ; Poll up to 8 times for R1 response (MSB = 0, ignoring $7F bus glitch)
+        ldx #$00
 @rx_loop:
         jsr spi_read_byte
-        bpl @got_r1             ; Branch if Bit 7 == 0 (valid R1)
-        dex
+        sta $0280,x             ; DEBUG: Log response bytes to $0280..$0287
+        ;cmp #$7F                ; Ignore 1-clock MISO enable glitch
+        ;beq @next_rx
+        bpl @got_r1             ; Branch if Bit 7 == 0 (valid R1!)
+@next_rx:
+        inx
+        cpx #$08
         bne @rx_loop
 @got_r1:
         cmp #$00                ; Guarantee Z flag reflects A == $00 on return
@@ -475,9 +487,6 @@ spi_read_byte:
         lda #$FF
         jmp SPI_transfer
 
-
-
-; *********
 
 ; Debug with LEDs
 debug_led:
