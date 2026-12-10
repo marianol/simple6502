@@ -136,11 +136,11 @@ SPI_read_byte:
 ; out of the MSB and the MISO bit read on the previous pass in at the LSB, and one more 'rol A'
 ; after the 8 passes brings in the last one. The Carry on entry does not matter.
 ; 
-; Return: A 
+; Return: A, and the N and Z flags are set from A (like after an LDA), so the caller can test the byte with BPL, BMI, BEQ or BNE
 ; Preserves: Y,X
 ;
 ; Cycle counts are for the W65C02S, one cycle is 542.5 ns at 1.8432 MHz. "a/b" on a branch means
-; not taken / taken. The code is 41 bytes. The 6 cycles of the JSR that calls it are not counted.
+; not taken / taken. The code is 41 bytes (43 with the ORA). These counts do not include the ORA (2 cycles) or the nops that were added to let MISO settle. The 6 cycles of the JSR that calls it are not counted.
 ; One bit (a pass of the loop) takes 37 to 41 cycles depending on the data, so SCLK is 45 to 50 kHz. 
 ; A whole call takes 319 to 351 cycles (325 to 357 with the JSR), 176 to 194 us.
 SPI_transfer:
@@ -154,16 +154,18 @@ SPI_transfer:
     ; Send a 1 (MOSI High, SCLK Low)
     ldx #SPI_MOSI_HI      ; 2 cycles | MOSI High - CS and CLK low
     stx SPI_PORT          ; 4 cycles | Set MOSI data line
-    bmi @sample_miso      ; 3 cycles | Branch Always (Bit7/MOSY=1) to sample MISO 
+    bmi @sample_miso      ; 3 cycles | Branch Always (Bit7/MOSI=1) to sample MISO 
     
 @write_zero:              ; Send a 0 (MOSI Low, SCLK Low)
     ldx #SPI_MOSI_LO      ; 2 cycles | MOSI, CS and CLK low
     stx SPI_PORT          ; 4 cycles | Set MOSI data line
     ; fall through to sample MISO
 @sample_miso:             ; --- SPI is full duplex - Send MOSI and Sample MISO ---
+    nop
     inc SPI_PORT          ; 6 cycles | SCLK HIGH
     nop                   ; 2 cycles  | let MISO settle
     nop                   ; 2 cycles  | let MISO settle
+    nop
     bit SPI_PORT          ; 4 cycles | Copy MISO (PA6) to Overflow flag (V) 
                           ; also copies bit 7 MOSI to N flag we ignore it
     bvc @miso_low         ; 2/3 cycles | test V for the read value branch on MISO = 0
@@ -179,7 +181,8 @@ SPI_transfer:
     bne @bit_loop         ; 2/3 cycles | do this for 8 bits
     rol A                 ; 2 cycles | Rotate carry (the last MISO bit read) into A LSB
     ply                   ; 4 cycles
-    plx                   ; 4 cycles
+    plx                   ; 4 cycles | PLY and PLX set N and Z from Y and X, so they are set from A again below
+    ora #$00              ; 2 cycles | N and Z from the received byte, like an LDA (A and the carry are not changed)
     rts                   ; 6 cycles | SPI_transfer: A contains the received byte
 
 
@@ -322,7 +325,7 @@ SD_init:
 @fail_pop:
   plx
 @fail:
-  sta $290    ; DEBUG DELETE ME
+  sta $29F    ; DEBUG DELETE ME
   jsr SPI_CS1_disable
   ldx #8                  ; 8 trailing clocks with CS=1
   jsr SD_idle_clocks
@@ -551,7 +554,7 @@ SD_send_cmd:
 
   ; Send 1 dummy byte before command (gives card 8 clocks to settle)
   jsr SPI_read_byte
-
+  sta $290
   ; Transmit 6 command bytes (via SPI_transfer)
   ldy #$00
 @tx_loop:
@@ -566,13 +569,17 @@ SD_send_cmd:
 @rx_loop:
   jsr SPI_read_byte
   sta $0280,x             ; DEBUG: Log response bytes to $0280..$0287
-  bpl @got_r1             ; Branch if Bit 7 == 0 (valid R1!)
+  bpl @got_r1             ; Branch if Bit 7 == 0 (valid R1!). SPI_transfer returns N from A, $FF means no response yet
   inx
   cpx #$08
   bne @rx_loop
+  jsr debug_led_hi ; Debug
   sec                     ; set carry to indicate a timeout error
   rts
 @got_r1:
+  cmp #$7F   ; glitch??
+  beq @rx_loop
+  sta $291
   cmp #$00                ; Guarantee Z flag reflects A == $00 on return
   clc                     ; clear carry to indicate success
   rts
@@ -592,6 +599,18 @@ debug_led:
   pla
   rts
 
+; Debug with LEDs
+debug_led_hi:
+  pha
+  php
+  clc
+  lda $00
+  ora #$12
+  sta $7F20
+  sta $00
+  plp
+  pla
+  rts
 
 ; SPI_send_byte:
 ; Test routine thay sends byte in $20 via SPI handles CS for you. 
