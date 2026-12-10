@@ -52,7 +52,7 @@ WozMon does not touch the hardware. It asks the BIOS for everything:
 | The line, with the prompt, the editing keys and upper case | `BIOS_SERIAL_GETLINE` |
 | To print a character, two hex digits, CR + LF, a string | `BIOS_SERIAL_OUT`, `BIOS_SERIAL_HEX`, `BIOS_OUT_CRLF`, `BIOS_SERIAL_STR` |
 | The `L` and `S` commands | `BIOS_IHEX_LOAD`, `BIOS_IHEX_SAVE` |
-| The `R` and `P` commands | `BIOS_REG_SAVE`, `BIOS_REG_SHOW` |
+| The `R` command | `BIOS_REG_SAVE` (the registers are shown by WozMon itself, `P` shows them again) |
 | The `I` and `K` commands | `BIOS_BASIC_WARM`, `BIOS_BASIC_COLD` (and the `BIOS_BASIC_STARTED` flag), `BIOS_KRUSADER` |
 
 ## Changes from the original
@@ -63,8 +63,8 @@ WozMon does not touch the hardware. It asks the BIOS for everything:
   carry, like the BIOS routines do: clear = the line ran, set = bad input (the monitor shows a `?`).
 - 16 bytes per line in the examine, not 8.
 - The commands `R` (run), `L` (load Intel HEX), `S` (save Intel HEX), `P` (show the registers), `I` (the BASIC interpreter, it was `X`) and `K` (Krusader).
-- After an `R`, WozMon prints the registers and flags the program left (`BIOS_REG_SAVE` and `BIOS_REG_SHOW`, which keep them in the zero page bytes of the Intel HEX
-  scratch), and turns decimal mode off if the program left it on. `P` shows them again.
+- After an `R`, WozMon prints the registers and flags the program left (`BIOS_REG_SAVE` keeps them in the zero page bytes of the Intel HEX
+  scratch, the display is in `WOZCMD`), and turns decimal mode off if the program left it on. `P` shows them again.
   The command letters are not hex digits (A-F), so they never clash with an address: `B000` examines $B000.
 - The output goes through the BIOS routines, not the ACIA, so it waits for the transmitter and does not use a delay loop.
 

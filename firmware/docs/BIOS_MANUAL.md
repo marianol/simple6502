@@ -42,7 +42,7 @@ BIOS routines are in the jump table below, and the zero page has its own map in 
 
 | Address | Size | What |
 |---|---|---|
-| $8000-$8053 | 84 B | **BIOS jump table**: the public entry points programs call, 28 `JMP`s of 3 bytes ($8000 is the cold start) |
+| $8000-$8050 | 81 B | **BIOS jump table**: the public entry points programs call, 27 `JMP`s of 3 bytes ($8000 is the cold start) |
 | $8080-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, interrupt handler, and the WozMon commands (`R`, `L`, `S`, `I`, `K`, which do not fit in WozMon's own space). It uses about 1.4 KB of this, the rest is empty (filled with $00) and free for more BIOS |
 | $CC00-$DBFF | 4 KB | **Krusader**: editor, assembler, disassembler and debugger. Entry point at $CC00 (monitor command `K`) |
 | $DC00-$FEFF | about 9 KB | **MS BASIC**. Entry points at $DC00 (cold start) and $DC03 (warm start). A little free space at the end |
@@ -129,7 +129,6 @@ equate there too or the build fails.
 | $8048 | `BIOS_VERSION` | The BIOS version: A = major, X = minor, Y = patch |
 | $804B | `BIOS_DELAY_MS` | Wait A milliseconds (0-255). A, X, Y and the flags are kept |
 | $804E | `BIOS_REG_SAVE` | Save A, X, Y, the flags and the stack pointer in zero page. All of them are kept |
-| $8051 | `BIOS_REG_SHOW` | Print the saved registers and flags |
 
 ```asm
 .include "bios_jumptable.inc"
@@ -196,7 +195,6 @@ defined. In this BIOS:
 | `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.20.0 is A=0, X=20, Y=0. |
 | `BIOS_DELAY_MS` | A = milliseconds, 0 to 255 (0 returns at once) | | A, X, Y and **all the flags** | | 4 | Counts cycles at 1.8432 MHz: N ms take 1844 * N + 43 cycles, never shorter than asked. The 10 ms timer tick makes it about 0.35% longer. For more than 255 ms call it again. |
 | `BIOS_REG_SAVE` | | `BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_P` (the flags without the B flag) and `BIOS_REG_SP` (the stack pointer the caller has after the call) in zero page | A, X, Y and **all the flags** | | 1 | Shares the bytes of the Intel HEX scratch: a load or a save destroys what it saved. |
-| `BIOS_REG_SHOW` | the registers saved by `BIOS_REG_SAVE` | | none | | 6 | Prints a new line and `A-12 X-34 Y-56 S-FD P-31 nv-bdizC`. The flags are N V - B D I Z C, a capital letter when set, lower case when clear. Decimal mode must be off, as for every BIOS routine. |
 | `BIOS_BASIC_COLD` | | | | | | Does not return. MS BASIC cold start (new program, memory cleared). Sets `BASIC_STARTED`. |
 | `BIOS_BASIC_WARM` | | | | | | Does not return. Keeps the program and variables. Only after BASIC has been started and nothing overwrote its zero page (check `BASIC_STARTED`, the monitor `I` command does). |
 | `BIOS_KRUSADER` | | | | | | Does not return. Starts Krusader. |
@@ -260,14 +258,14 @@ supported, the LF is ignored and the line never ends. Set the terminal to send C
 ## Saved registers
 
 `BIOS_REG_SAVE` saves A, X, Y, the flags and the stack pointer in zero page (`BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_SP`, `BIOS_REG_P`), and gives them all back, so a
-program or a handler can call it without changing anything. `BIOS_REG_SHOW` prints them:
+program or a handler can call it without changing anything. Showing them is up to the program: WozMon prints them like this after an `R`, and with `P`:
 
 ```
 A-12 X-34 Y-56 S-FD P-31 nv-bdizC
 ```
 
 The flags are N V - B D I Z C, a capital letter when the flag is set and lower case when it is clear. `S` is the stack pointer the caller has after the call returns, so it shows a program
-that returned with the stack unbalanced. The B flag does not exist in the processor (the `PHP` instruction always pushes it), so it is not saved. WozMon calls both after an `R`.
+that returned with the stack unbalanced. The B flag does not exist in the processor (the `PHP` instruction always pushes it), so it is not saved. WozMon calls `BIOS_REG_SAVE` after an `R` and prints what it saved.
 
 The saved bytes are the Intel HEX scratch of the zero page, which is not in use while you look at them. A load or a save, by any program, destroys them.
 

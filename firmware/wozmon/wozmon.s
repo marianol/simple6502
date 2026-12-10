@@ -210,12 +210,12 @@ CMDRUN:
                 JSR     RUNSUB         ; JSR so an RTS from the user program returns here
                 JSR     BIOS_REG_SAVE  ; the registers as the program left them (A, X, Y, the flags, the stack pointer)
                 CLD                    ; the BIOS needs decimal mode off, a program can leave it on (REG_SAVE has the D flag it left)
-                JSR     BIOS_REG_SHOW  ; and show them
+                JSR     SHOWREGS       ; and show them
                 CLC                    ; the command ran: carry clear
                 BCC     WOZ_EXIT       ; always
 RUNSUB:         JMP     (XAML)         ; run at the last XAM address
 CMDREGS:
-                JSR     BIOS_REG_SHOW  ; the registers saved by the last R (an L or an S destroys them)
+                JSR     SHOWREGS       ; the registers saved by the last R (an L or an S destroys them)
                 CLC                    ; the command ran: carry clear
                 BCC     WOZ_EXIT       ; always
 CMDLOAD:
@@ -226,6 +226,40 @@ CMDSAVE:                               ; The range was set with the block syntax
 WOZ_EXIT:       PLA                    ; Ends an R, L or S command. COMMANDS was called from WOZ_RUNLINE, so drop its
                 PLA                    ; return address and return to the caller of WOZ_RUNLINE. The carry is the result
                 RTS                    ; of the command
+; ----------------------------------------------------------------------------
+; SHOWREGS: print the registers and flags that BIOS_REG_SAVE saved, on a new line:  A-12 X-34 Y-56 S-FD P-31 nv-bdizC
+; The flags are N V - B D I Z C: a capital letter when the flag is set, lower case when it is clear (bit 5 is always a -).
+; The saved bytes are the BIOS_REG_* of the BIOS zero page, one after the other in the order A, X, Y, S, P. Decimal mode must be off.
+; ----------------------------------------------------------------------------
+SHOWREGS:
+                JSR     BIOS_OUT_CRLF
+                LDX     #$00
+SRNEXT:         LDA     REGNAMES,X     ; the name of the register
+                JSR     ECHO
+                LDA     #'-'
+                JSR     ECHO
+                LDA     BIOS_REG_A,X   ; and its value
+                JSR     PRBYTE
+                LDA     #' '
+                JSR     ECHO
+                INX
+                CPX     #$05
+                BNE     SRNEXT
+                LDA     BIOS_REG_P     ; the flags, N first
+                LDX     #$00
+SRFLAG:         ASL                    ; the next flag, from bit 7, to the carry
+                PHA
+                LDA     REGFLAGS,X
+                BCS     SRSET
+                ORA     #$20           ; lower case when it is clear (the - is not changed)
+SRSET:          JSR     ECHO
+                PLA
+                INX
+                CPX     #$08
+                BNE     SRFLAG
+                RTS
+REGNAMES:       .byte   "AXYSP"
+REGFLAGS:       .byte   "NV-BDIZC"
 CMDBASIC:
                 ; BASIC resets the stack itself, so the return address of the JSR to COMMANDS can stay.
                 LDA     BIOS_BASIC_STARTED ; has BASIC been started since reset?

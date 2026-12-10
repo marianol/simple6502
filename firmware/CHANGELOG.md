@@ -7,10 +7,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [0.20.0]
 ### Added
-- `BIOS_REG_SAVE` ($804E, slot 26) and `BIOS_REG_SHOW` ($8051, slot 27). The first saves A, X, Y, the flags and the stack pointer in zero page (`BIOS_REG_A`, `BIOS_REG_X`,
-  `BIOS_REG_Y`, `BIOS_REG_SP`, `BIOS_REG_P`) and keeps all of them, so it can be called from anywhere. The second prints them: `A-12 X-34 Y-56 S-FD P-31 nv-bdizC`.
+- `BIOS_REG_SAVE` ($804E, slot 26): saves A, X, Y, the flags and the stack pointer in zero page (`BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_SP`, `BIOS_REG_P`) and keeps
+  all of them, so it can be called from anywhere. Showing them is not a BIOS routine: WozMon prints them itself (`A-12 X-34 Y-56 S-FD P-31 nv-bdizC`, in `WOZCMD`).
   They share the bytes of the Intel HEX scratch (only `REG_P` is a new byte), which are never in use while the registers are looked at: a load or a save destroys them.
-  They are for WozMon now, and for the `BRK` handlers next (WozMon and Krusader's mini-monitor will share them).
+  The save is for WozMon now, and for the `BRK` handlers next (WozMon and Krusader's mini-monitor will share it, each with its own display).
 - WozMon: the `R` command prints the registers and flags the program left when it returns, and the `P` command prints them again. `R` also turns decimal mode off if the
   program left it on (the BIOS routines need it off). The code is in `WOZCMD`, the part of WozMon at $FF00 is not bigger (47 bytes free).
 ### Tested

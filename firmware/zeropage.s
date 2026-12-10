@@ -73,7 +73,7 @@ IHEX_SUM:               ; running checksum accumulator
   .res 1
 IHEX_TMP:               ; general scratch
   .res 1
-; The registers saved by BIOS_REG_SAVE (and printed by BIOS_REG_SHOW) share the bytes of the Intel HEX scratch, it is never in use while they are looked at:
+; The registers saved by BIOS_REG_SAVE (WozMon prints them) share the bytes of the Intel HEX scratch, it is never in use while they are looked at:
 ; a load or a save, by any program, destroys them. REG_P is the one byte that is new.
 REG_A  = IHEX_LEN       ; A when BIOS_REG_SAVE was called
 REG_X  = IHEX_TYPE      ; X

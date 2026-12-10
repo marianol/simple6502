@@ -40,7 +40,6 @@
 ; 24    $8048    J_VERSION     - the BIOS version: A = major, X = minor, Y = patch
 ; 25    $804B    J_DELAY_MS    - wait A milliseconds (A, X, Y and the flags are kept)
 ; 26    $804E    J_REG_SAVE    - save A, X, Y, the flags and the stack pointer (all kept)
-; 27    $8051    J_REG_SHOW    - print the saved registers and flags
 ;
 ; The equates for these addresses live in bios_jumptable.inc for programs to
 ; include. The .asserts at the end of this file stop the build if the two get
@@ -75,7 +74,6 @@ J_SERIAL_WAIT: jmp serial_in_raw    ; slot 23 $8045
 J_VERSION:     jmp bios_version     ; slot 24 $8048
 J_DELAY_MS:    jmp delay_ms         ; slot 25 $804B
 J_REG_SAVE:    jmp reg_save         ; slot 26 $804E
-J_REG_SHOW:    jmp reg_show         ; slot 27 $8051
 
 ; Keep MONITOR as an alias for existing code that referenced it.
 MONITOR = J_MONITOR
@@ -109,7 +107,6 @@ MONITOR = J_MONITOR
 .assert J_VERSION     = BIOS_VERSION,     lderror, "jump table slot 24 does not match bios_jumptable.inc"
 .assert J_DELAY_MS    = BIOS_DELAY_MS,    lderror, "jump table slot 25 does not match bios_jumptable.inc"
 .assert J_REG_SAVE    = BIOS_REG_SAVE,    lderror, "jump table slot 26 does not match bios_jumptable.inc"
-.assert J_REG_SHOW    = BIOS_REG_SHOW,    lderror, "jump table slot 27 does not match bios_jumptable.inc"
 .assert REG_A = BIOS_REG_A, lderror, "REG_A in zeropage.s does not match BIOS_REG_A in bios_jumptable.inc"
 .assert REG_X = BIOS_REG_X, lderror, "REG_X in zeropage.s does not match BIOS_REG_X in bios_jumptable.inc"
 .assert REG_Y = BIOS_REG_Y, lderror, "REG_Y in zeropage.s does not match BIOS_REG_Y in bios_jumptable.inc"

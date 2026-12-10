@@ -21,7 +21,7 @@ Zero page variables are declared in the `zeropage.s` file at the BIOS root, rese
 * Zero page that is not declared in these files is scratch. It is marked `free` in the table, and any program running on the machine can use it. The program is responsible for not colliding with the other things it uses.
 * To add a BIOS variable: add it with `.res` at the end of the block it belongs to (or a new block in a free range), then update this table.
 
-The saved registers (`BIOS_REG_SAVE`, `BIOS_REG_SHOW`) share the Intel HEX scratch, which is never in use while they are looked at: a load or a save, by any
+The registers saved by `BIOS_REG_SAVE` (WozMon prints them) share the Intel HEX scratch, which is never in use while they are looked at: a load or a save, by any
 program, destroys them.
 
 Status: `BASIC` = BASIC only, `WozMon volatile` = WozMon only, scratch of the monitor (the BIOS has its own for Intel HEX, and the Krusader `!` command overwrites them), `BIOS state` = BIOS only, kept between calls (programs may read it where the manual says so), `BIOS volatile` = BIOS only, **any BIOS call may change it, do not rely on it being preserved** (it is scratch for the routine that uses it, and `PTR_TX` is an input of `BIOS_SERIAL_STR` and the BIOS changes it when it prints its own messages, set it before each call), `BIOS` = BIOS only, `SHARED` = shared on purpose, `OVERLAP` = BASIC and BIOS share bytes by accident, `free` = not declared, scratch that programs can use.
