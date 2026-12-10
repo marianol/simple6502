@@ -12,8 +12,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   They share the bytes of the Intel HEX scratch (only `REG_P` is a new byte), which are never in use while the registers are looked at: a load or a save destroys them.
   The save is for WozMon now, and for the `BRK` handlers next (WozMon and Krusader's mini-monitor will share it, each with its own display).
 - WozMon: the `R` command prints the registers and flags the program left when it returns, and the `P` command prints them again. `R` also turns decimal mode off if the
-  program left it on (the BIOS routines need it off). The printing is 43 bytes in WozMon's own region at $FF00 (`REGDISPLAY`, a loop over the 5 registers and the 8 flags that reads the saved bytes with a zero page,X
-  that wraps), 4 bytes are left there. The new line, the tables and the commands are in `WOZCMD`.
+  program left it on (the BIOS routines need it off). The printing is 45 bytes in WozMon's own region at $FF00 (`REGDISPLAY`, a loop over the 5 registers and the 8 flags that reads the saved bytes with a zero page,X
+  that wraps), 2 bytes are left there. The new line, the tables and the commands are in `WOZCMD`.
 ### Tested
 - The saved values and the kept registers and flags, the format, all the flags, the stack pointer, a program that leaves decimal mode on, and that a load destroys them.
 ## [0.19.0]

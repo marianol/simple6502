@@ -35,8 +35,8 @@ Three `JMP`s at the start of the `MONITOR` region ($FF00). They are fixed addres
 
 ## Memory
 
-The monitor itself is in $FF09-$FFF5 of the `MONITOR` region ($FF00-$FFF9), with the entry points. That includes the 43 bytes that print the registers
-(`REGDISPLAY`), 4 bytes are free. The commands (`R`, `L`, `S`, `P`, `I`, `K`) and the
+The monitor itself is in $FF09-$FFF7 of the `MONITOR` region ($FF00-$FFF9), with the entry points. That includes the 45 bytes that print the registers
+(`REGDISPLAY`), 2 bytes are free. The commands (`R`, `L`, `S`, `P`, `I`, `K`) and the
 banner do not fit there, they are in their own segment `WOZCMD`, which the linker puts in the BIOS area of the ROM, right after the BIOS code.
 
 Its variables (`XAML`, `YSAV`, `MODE` and `WOZ_LINE`) are declared in `zeropage_wozmon.s`, in the range that `../zeropage.s` reserves for WozMon, and listed in the

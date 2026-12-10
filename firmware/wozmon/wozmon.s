@@ -180,11 +180,13 @@ MOD8CHK:
                 AND     #$0F           ; * Changed to display 16 bytes per line AND #$07 ; For MOD 8 = 0  #%0000.0111
                 BPL     NXTPRNT        ; Always taken.
 ; ----------------------------------------------------------------------------
-; REGDISPLAY: the printing of SHOWREGS, 13 steps with X counting from -13 up to 0. Y = the flags (the saved P).
+; REGDISPLAY: the printing of SHOWREGS, 13 steps with X counting from -13 up to 0. Y holds the flags (the saved P), they are shifted out of Y
+; so the saved P is left as it was.
 ;   X = $F3-$F7 (-13 to -9): the 5 registers: the name, "-", the value, a space. X = $F8-$FF: the 8 flags, one letter each.
 ; The zero page,X reads wrap at 256: BIOS_REG_A-$F3 plus X = BIOS_REG_A + 0..4. The tables are in the WOZCMD segment.
 ; ----------------------------------------------------------------------------
 REGDISPLAY:
+                LDY     BIOS_REG_P     ; the flags
                 LDX     #$F3           ; -13: 5 registers and 8 flags
 SRLOOP:         CPX     #$F8           ; the carry is clear for the registers, set for the flags
                 BCS     SRFLAG
@@ -257,11 +259,10 @@ WOZ_EXIT:       PLA                    ; Ends an R, L or S command. COMMANDS was
 ; SHOWREGS: print the registers and flags that BIOS_REG_SAVE saved, on a new line:  A-12 X-34 Y-56 S-FD P-31 nv-bdizC
 ; The flags are N V - B D I Z C: a capital letter when the flag is set, lower case when it is clear (bit 5 is always a -).
 ; The saved bytes are the BIOS_REG_* of the BIOS zero page, one after the other in the order A, X, Y, S, P. Decimal mode must be off.
-; The printing is REGDISPLAY, in the MONITOR region, where every byte counts: this part does the new line and gives it the flags in Y.
+; The printing is REGDISPLAY, in the MONITOR region, where every byte counts: this part only does the new line.
 ; ----------------------------------------------------------------------------
 SHOWREGS:
                 JSR     BIOS_OUT_CRLF
-                LDY     BIOS_REG_P     ; REGDISPLAY takes the flags in Y, it shifts them out of it and leaves the saved P as it was
                 JMP     REGDISPLAY     ; it returns to our caller
 REGNAMES:       .byte   "AXYSP"
 REGFLAGS:       .byte   "NV-BDIZC"
