@@ -13,7 +13,7 @@
 ; - updates to use standard ASCII (not Apple 1 bit 7 set)
 ; - input now case insensitive
 ; - the line is read by the BIOS (BIOS_SERIAL_GETLINE), and the parser can run a line from anywhere (BIOS_WOZ_RUNLINE)
-; - the commands R, L, S, I and K are in this file (they were in the BIOS). I starts BASIC, the interpreter (it was X)
+; - the commands R, L, S, P, I and K are in this file (they were in the BIOS). I starts BASIC, the interpreter (it was X)
 ; - the output goes through the BIOS routines (the serial out, the hex digits), not the ACIA
 ; - 16 bytes per line in the examine
 ;
@@ -186,7 +186,7 @@ MOD8CHK:
 .segment "WOZCMD"
 ; ----------------------------------------------------------------------------
 ; COMMANDS: the single letter commands. Called with the current character of the line in A.
-; R (run), L (load Intel HEX), S (save Intel HEX), I (the BASIC interpreter) and K (Krusader).
+; R (run), L (load Intel HEX), S (save Intel HEX), P (show the registers), I (the BASIC interpreter) and K (Krusader).
 ; If the character is none of these it returns with A and X unchanged, and WozMon continues with its
 ; hex parse. R, L and S end the line: WOZ_EXIT returns to the caller of WOZ_RUNLINE with the carry of
 ; the command (clear, or set for an L with a checksum error). I and K do not return.
@@ -199,6 +199,8 @@ COMMANDS:
                 BEQ     CMDLOAD
                 CMP     #'S'           ; save Intel HEX?
                 BEQ     CMDSAVE
+                CMP     #'P'           ; show the registers?
+                BEQ     CMDREGS
                 CMP     #'I'           ; the BASIC interpreter?
                 BEQ     CMDBASIC
                 CMP     #'K'           ; start Krusader?
@@ -206,9 +208,16 @@ COMMANDS:
                 RTS                    ; not a command, back to the hex parse (A,X intact)
 CMDRUN:
                 JSR     RUNSUB         ; JSR so an RTS from the user program returns here
+                JSR     BIOS_REG_SAVE  ; the registers as the program left them (A, X, Y, the flags, the stack pointer)
+                CLD                    ; the BIOS needs decimal mode off, a program can leave it on (REG_SAVE has the D flag it left)
+                JSR     BIOS_REG_SHOW  ; and show them
                 CLC                    ; the command ran: carry clear
                 BCC     WOZ_EXIT       ; always
 RUNSUB:         JMP     (XAML)         ; run at the last XAM address
+CMDREGS:
+                JSR     BIOS_REG_SHOW  ; the registers saved by the last R (an L or an S destroys them)
+                CLC                    ; the command ran: carry clear
+                BCC     WOZ_EXIT       ; always
 CMDLOAD:
                 JSR     BIOS_IHEX_LOAD ; carry: clear = loaded, set = checksum error. It is the result of the command
                 BRA     WOZ_EXIT

@@ -54,6 +54,8 @@ BIOS_IHEX_SAVE      = BIOS_JUMPTABLE + 22*3 ; $8042 send memory as an Intel HEX 
 BIOS_SERIAL_WAIT    = BIOS_JUMPTABLE + 23*3 ; $8045 wait for a byte from serial, no echo (blocking). A = the byte, X and Y preserved
 BIOS_VERSION        = BIOS_JUMPTABLE + 24*3 ; $8048 the BIOS version: A = major, X = minor, Y = patch
 BIOS_DELAY_MS       = BIOS_JUMPTABLE + 25*3 ; $804B wait A milliseconds (0-255, 0 returns at once). A, X, Y and the flags are preserved. Counts cycles at 1.8432 MHz, 1844 per ms + 43 per call
+BIOS_REG_SAVE       = BIOS_JUMPTABLE + 26*3 ; $804E save A, X, Y, the flags and the stack pointer in BIOS_REG_A..BIOS_REG_P. A, X, Y and the flags are preserved
+BIOS_REG_SHOW       = BIOS_JUMPTABLE + 27*3 ; $8051 print the saved registers and flags: A-12 X-34 Y-56 S-FD P-31 nv-bdizC. A, X, Y not preserved
 
 
 
@@ -71,6 +73,13 @@ SD_SDHC             = $03               ; SDHC and SDXC card, block addressed
 ; copy it in one loop. WozMon uses these bytes as its own pointers, so its S command copies nothing.
 BIOS_IHEX_END       = $30
 BIOS_IHEX_ADDR      = $32
+; The registers saved by BIOS_REG_SAVE and printed by BIOS_REG_SHOW, in zero page. They share the bytes of the Intel HEX scratch: a load or a save,
+; by any program, destroys them. BIOS_REG_SP is the stack pointer the caller has after the call returns, BIOS_REG_P the flags without the B flag.
+BIOS_REG_A          = $34
+BIOS_REG_X          = $35
+BIOS_REG_Y          = $36
+BIOS_REG_SP         = $37
+BIOS_REG_P          = $38
 ; PTR_TX, in zero page: the string pointer of BIOS_SERIAL_STR (low byte first). The BIOS changes it when it prints its own messages.
 BIOS_PTR_TX         = $E7
 ; BASIC_STARTED, in zero page: non-zero once BASIC has been cold started. A program that overwrites the BASIC

@@ -21,6 +21,9 @@ Zero page variables are declared in the `zeropage.s` file at the BIOS root, rese
 * Zero page that is not declared in these files is scratch. It is marked `free` in the table, and any program running on the machine can use it. The program is responsible for not colliding with the other things it uses.
 * To add a BIOS variable: add it with `.res` at the end of the block it belongs to (or a new block in a free range), then update this table.
 
+The saved registers (`BIOS_REG_SAVE`, `BIOS_REG_SHOW`) share the Intel HEX scratch, which is never in use while they are looked at: a load or a save, by any
+program, destroys them.
+
 Status: `BASIC` = BASIC only, `WozMon volatile` = WozMon only, scratch of the monitor (the BIOS has its own for Intel HEX, and the Krusader `!` command overwrites them), `BIOS state` = BIOS only, kept between calls (programs may read it where the manual says so), `BIOS volatile` = BIOS only, **any BIOS call may change it, do not rely on it being preserved** (it is scratch for the routine that uses it, and `PTR_TX` is an input of `BIOS_SERIAL_STR` and the BIOS changes it when it prints its own messages, set it before each call), `BIOS` = BIOS only, `SHARED` = shared on purpose, `OVERLAP` = BASIC and BIOS share bytes by accident, `free` = not declared, scratch that programs can use.
 
 ## Overlaps
@@ -42,11 +45,12 @@ Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon 
 | $2A-$2F | 6 |  |  | free | inside the range reserved for WozMon |
 | $30-$31 | 2 |  | IHEX_END | BIOS volatile | Intel HEX save: the last address, an input of `BIOS_IHEX_SAVE` (public, `BIOS_IHEX_END`). WozMon uses these bytes as its `L`/`H`, so its `S` command copies nothing |
 | $32-$33 | 2 |  | IHEX_ADDR | BIOS volatile | Intel HEX save: the first address, an input of `BIOS_IHEX_SAVE` (public, `BIOS_IHEX_ADDR`), it advances as the records go out. Load: the address of the record. WozMon uses these bytes as its `STL`/`STH` |
-| $34 | 1 |  | IHEX_LEN | BIOS volatile | Intel HEX |
-| $35 | 1 |  | IHEX_TYPE | BIOS volatile | Intel HEX |
-| $36 | 1 |  | IHEX_SUM | BIOS volatile | Intel HEX |
-| $37 | 1 |  | IHEX_TMP | BIOS volatile | Intel HEX |
-| $38-$49 | 18 |  |  | free |  |
+| $34 | 1 |  | IHEX_LEN / REG_A | BIOS volatile | Intel HEX scratch. The same byte holds A saved by `BIOS_REG_SAVE` (public, `BIOS_REG_A`) |
+| $35 | 1 |  | IHEX_TYPE / REG_X | BIOS volatile | Intel HEX scratch / X saved |
+| $36 | 1 |  | IHEX_SUM / REG_Y | BIOS volatile | Intel HEX scratch / Y saved |
+| $37 | 1 |  | IHEX_TMP / REG_SP | BIOS volatile | Intel HEX scratch / the stack pointer saved (the one the caller has after the call returns) |
+| $38 | 1 |  | REG_P | BIOS volatile | the flags saved (without the B flag). The only byte of the saved registers that is not shared |
+| $39-$49 | 17 |  |  | free |  |
 | $4A-$4C | 3 | USR |  | BASIC | `USR(x)` vector, a `JMP`. Set to IQERR at startup. POKE USR+1 (low) and USR+2 (high) to set the routine address |
 | $4D-$4F | 3 | GORESTART |  | BASIC |  |
 | $50-$52 | 3 | GOSTROUT |  | BASIC |  |
@@ -140,7 +144,7 @@ These have no descriptive name in the MS BASIC source. Descriptions come from re
 ## Totals
 
 * BASIC uses 150 bytes ($4A-$DD in one block, plus MEMSIZ at $E3-$E4, shared with the BIOS RAM_SIZE).
-* The BIOS uses 24 bytes, and WozMon 6.
-* 78 bytes are free in both. Krusader is not counted: it overlaps the others (see above).
+* The BIOS uses 25 bytes, and WozMon 6.
+* 77 bytes are free in both. Krusader is not counted: it overlaps the others (see above).
 * `BASIC_ZP_START` = $4A (in `zeropage.s`). The variables in `zeropage_basic.s` follow each other from there.
 * `STACK_TOP` ($FA) is a stack page offset, not a zero page address.

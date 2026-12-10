@@ -21,6 +21,8 @@ GET_TOCKS = JT + 12 * 3
 SERIAL_GETLINE, SERIAL_NIBBLE, WOZ_RUNLINE = JT + 17 * 3, JT + 18 * 3, JT + 19 * 3
 KRUSADER, IHEX_LOAD, IHEX_SAVE = JT + 20 * 3, JT + 21 * 3, JT + 22 * 3
 SERIAL_WAIT, VERSION, DELAY_MS = JT + 23 * 3, JT + 24 * 3, JT + 25 * 3
+REG_SAVE, REG_SHOW = JT + 26 * 3, JT + 27 * 3
+REG_A, REG_X, REG_Y, REG_SP, REG_P = 0x34, 0x35, 0x36, 0x37, 0x38      # the saved registers, in zero page
 SERIAL_IN, SERIAL_STR, SERIAL_POLL = JT + 3 * 3, JT + 4 * 3, JT + 7 * 3
 VIA_CONFIG, VIA_SET_DDR, VIA_READ, VIA_WRITE = JT + 13 * 3, JT + 14 * 3, JT + 15 * 3, JT + 16 * 3
 # zero page and RAM
@@ -320,6 +322,8 @@ class TestContract(BoardTest):
         self.check('GET_TOCKS', GET_TOCKS, '', 1)
         self.check('VERSION', VERSION, '', 0)
         self.check('DELAY_MS', DELAY_MS, 'AXY', 4, a=3)
+        self.check('REG_SAVE', REG_SAVE, 'AXY', 1)
+        self.check('REG_SHOW', REG_SHOW, '', 6, setup=lambda b: b.poke(REG_A, bytes([1, 2, 3, 0xF0, 0x21])))
         self.check('DELAY_MS (0)', DELAY_MS, 'AXY', 4, a=0)
         for name, addr, xx, yy in (('VIA_CONFIG', VIA_CONFIG, 0, 0), ('VIA_SET_DDR', VIA_SET_DDR, 0, 1),
                                    ('VIA_READ', VIA_READ, 0, 0), ('VIA_WRITE', VIA_WRITE, 0, 1),
@@ -418,6 +422,78 @@ class TestDelay(BoardTest):
         start = int(re.search(r'al 00([0-9A-F]{4}) \.delay_ms\n', lbl).group(1), 16)
         end = int(re.search(r'al 00([0-9A-F]{4}) \.delay_ms_end\n', lbl).group(1), 16)
         self.assertEqual(start >> 8, (end - 1) >> 8)
+
+
+class TestRegisters(BoardTest):
+    """BIOS_REG_SAVE and BIOS_REG_SHOW, and what WozMon does with them: the R command shows the registers a program left, P shows them again."""
+    def run_line(self, text, at=0x0500):
+        self.b.poke(at, text.encode('latin1') + b'\x00')
+        return self.b.call(WOZ_RUNLINE, a=at & 0xFF, x=at >> 8, p=0x20)
+
+    def test_save_keeps_everything_and_saves_it(self):
+        for p in (0x20, 0x21, 0xE3, 0xFF):                      # with the B flag set too: it is not saved
+            self.b.restore()
+            r = self.b.call(REG_SAVE, a=0x12, x=0x34, y=0x56, p=p)
+            self.assertEqual((r.a, r.x, r.y), (0x12, 0x34, 0x56))
+            self.assertEqual(r.p | 0x30, p | 0x30, 'the flags %02X come back' % p)
+            self.assertEqual(self.b.peek(REG_A, 3), b'\x12\x34\x56')
+            self.assertEqual(self.b.peek(REG_SP)[0], 0xFD, 'the stack pointer the caller has after the call')
+            self.assertEqual(self.b.peek(REG_P)[0], (p | 0x20) & 0xEF, 'the flags without the B flag')
+
+    def test_show_format(self):
+        self.b.poke(REG_A, bytes([0x4B, 0x01, 0x07, 0xFD, 0xA1]))     # P = N, bit 5, C
+        r = self.b.call(REG_SHOW)
+        self.assertEqual(r.out, '\r\nA-4B X-01 Y-07 S-FD P-A1 Nv-bdizC')
+
+    def test_show_all_the_flags(self):
+        self.b.poke(REG_A, bytes([0, 0, 0, 0xFF, 0xFF]))
+        self.assertTrue(self.b.call(REG_SHOW).out.endswith('P-FF NV-BDIZC'))
+        self.b.poke(REG_P, b'\x20')
+        self.assertTrue(self.b.call(REG_SHOW).out.endswith('P-20 nv-bdizc'))
+
+    def test_r_shows_what_the_program_left(self):
+        # lda #$12, ldx #$34, ldy #$56, sec, rts
+        self.b.poke(0x0600, bytes([0xA9, 0x12, 0xA2, 0x34, 0xA0, 0x56, 0x38, 0x60]))
+        r = self.run_line('600R')
+        self.assertFalse(r.carry)
+        self.assertIn('\r\nA-12 X-34 Y-56 S-', r.out)
+        self.assertTrue(r.out.endswith(' P-21 nv-bdizC'), r.out)
+        self.assertEqual(self.b.peek(REG_A, 3), b'\x12\x34\x56')
+
+    def test_r_shows_the_flags_of_the_program(self):
+        # sed, lda #0 (Z), sei, clc, rts: it leaves decimal mode on, and the monitor still prints the right digits
+        self.b.poke(0x0600, bytes([0xF8, 0xA9, 0x00, 0x78, 0x18, 0x60]))
+        out = self.run_line('600R').out
+        self.assertTrue(out.endswith(' nv-bDIZc'), out)
+        self.assertIn('A-00 ', out)
+        self.b.poke(0x0600, bytes([0xB8, 0xA9, 0x80, 0x18, 0x60]))      # clv, lda #$80 (N), clc
+        out = self.run_line('600R').out
+        self.assertTrue(out.endswith(' Nv-bdizc'), out)
+        self.assertEqual(self.run_line('400').out[:3], '\r\n0')        # and after a decimal mode program the monitor still works
+
+    def test_the_stack_pointer_of_a_balanced_program(self):
+        self.b.poke(0x0600, bytes([0x60]))                              # rts
+        r = self.run_line('600R')
+        # the stack pointer after the program returned to WozMon: the call here left $FB, COMMANDS and the run took 2 bytes each
+        self.assertIn(' S-F9 ', r.out)
+        self.assertEqual(self.b.peek(REG_SP)[0], 0xF9)
+
+    def test_p_shows_them_again(self):
+        self.b.poke(0x0600, bytes([0xA9, 0x77, 0x60]))
+        self.run_line('600R')
+        r = self.run_line('P')
+        self.assertFalse(r.carry)
+        self.assertTrue(r.out.startswith('\r\nA-77 X-'), r.out)
+
+    def test_p_inside_a_line_is_not_a_hex_digit(self):
+        self.b.poke(0x0400, b'\x5A')
+        self.assertEqual(self.run_line('400').out, '\r\n0400: 5A')        # nothing changed for the numbers
+
+    def test_a_load_destroys_the_registers(self):
+        self.b.poke(0x0600, bytes([0xA9, 0x77, 0x60]))
+        self.run_line('600R')
+        self.b.call(IHEX_LOAD, typed=hex_stream(0x0700, bytes(8)))
+        self.assertNotEqual(self.b.peek(REG_A)[0], 0x77)
 
 
 class TestWozRunline(BoardTest):

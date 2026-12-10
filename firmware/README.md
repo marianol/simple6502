@@ -45,7 +45,7 @@ The BIOS prints a banner with its version and the hardware it found (the VIAs), 
 
 ```
 ## Simple6502 ##
-BIOS v0.19.0
+BIOS v0.20.0
 ## VIA1 on $7F20
 
 > WozMon <
@@ -72,6 +72,6 @@ The tools used to build and test it (cc65, minipro, py65) are not part of this r
 
 ## Status
 
-**Version 0.19.0** — tested in the simple6502 emulator and on board rev 1.6.
+**Version 0.20.0** — tested in the simple6502 emulator and on board rev 1.6.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.
