@@ -180,6 +180,33 @@ MOD8CHK:
                 AND     #$0F           ; * Changed to display 16 bytes per line AND #$07 ; For MOD 8 = 0  #%0000.0111
                 BPL     NXTPRNT        ; Always taken.
 ; ----------------------------------------------------------------------------
+; REGDISPLAY: the printing of SHOWREGS, 13 steps with X counting from -13 up to 0. Y = the flags (the saved P).
+;   X = $F3-$F7 (-13 to -9): the 5 registers: the name, "-", the value, a space. X = $F8-$FF: the 8 flags, one letter each.
+; The zero page,X reads wrap at 256: BIOS_REG_A-$F3 plus X = BIOS_REG_A + 0..4. The tables are in the WOZCMD segment.
+; ----------------------------------------------------------------------------
+REGDISPLAY:
+                LDX     #$F3           ; -13: 5 registers and 8 flags
+SRLOOP:         CPX     #$F8           ; the carry is clear for the registers, set for the flags
+                BCS     SRFLAG
+                LDA     REGNAMES-$F3,X ; the name of the register: REGNAMES + 0..4
+                JSR     ECHO
+                LDA     #'-'
+                JSR     ECHO
+                LDA     <(BIOS_REG_A-$F3),X ; and its value, A X Y S P are one after the other
+                JSR     PRBYTE
+                LDA     #' '
+                BNE     SRSET          ; always taken, $20 is not 0
+SRFLAG:         TYA                    ; the next flag, from bit 7, to the carry. Y keeps what is left of them
+                ASL
+                TAY
+                LDA     REGFLAGS-$F8,X ; the letter of the flag: REGFLAGS + 0..7
+                BCS     SRSET
+                ORA     #$20           ; lower case when it is clear (the - is not changed)
+SRSET:          JSR     ECHO
+                INX
+                BNE     SRLOOP         ; until X wraps from $FF to 0
+                RTS
+; ----------------------------------------------------------------------------
 ; The commands and the banner do not fit in the MONITOR region at $FF00 (it is 250 bytes), they are in
 ; their own segment, in the BIOS region of the ROM.
 ; ----------------------------------------------------------------------------
@@ -230,34 +257,12 @@ WOZ_EXIT:       PLA                    ; Ends an R, L or S command. COMMANDS was
 ; SHOWREGS: print the registers and flags that BIOS_REG_SAVE saved, on a new line:  A-12 X-34 Y-56 S-FD P-31 nv-bdizC
 ; The flags are N V - B D I Z C: a capital letter when the flag is set, lower case when it is clear (bit 5 is always a -).
 ; The saved bytes are the BIOS_REG_* of the BIOS zero page, one after the other in the order A, X, Y, S, P. Decimal mode must be off.
+; The printing is REGDISPLAY, in the MONITOR region, where every byte counts: this part does the new line and gives it the flags in Y.
 ; ----------------------------------------------------------------------------
 SHOWREGS:
                 JSR     BIOS_OUT_CRLF
-                LDX     #$00
-SRNEXT:         LDA     REGNAMES,X     ; the name of the register
-                JSR     ECHO
-                LDA     #'-'
-                JSR     ECHO
-                LDA     BIOS_REG_A,X   ; and its value
-                JSR     PRBYTE
-                LDA     #' '
-                JSR     ECHO
-                INX
-                CPX     #$05
-                BNE     SRNEXT
-                LDA     BIOS_REG_P     ; the flags, N first
-                LDX     #$00
-SRFLAG:         ASL                    ; the next flag, from bit 7, to the carry
-                PHA
-                LDA     REGFLAGS,X
-                BCS     SRSET
-                ORA     #$20           ; lower case when it is clear (the - is not changed)
-SRSET:          JSR     ECHO
-                PLA
-                INX
-                CPX     #$08
-                BNE     SRFLAG
-                RTS
+                LDY     BIOS_REG_P     ; REGDISPLAY takes the flags in Y, it shifts them out of it and leaves the saved P as it was
+                JMP     REGDISPLAY     ; it returns to our caller
 REGNAMES:       .byte   "AXYSP"
 REGFLAGS:       .byte   "NV-BDIZC"
 CMDBASIC:

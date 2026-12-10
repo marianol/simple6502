@@ -484,6 +484,12 @@ class TestRegisters(BoardTest):
         self.assertFalse(r.carry)
         self.assertTrue(r.out.startswith('\r\nA-77 X-'), r.out)
 
+    def test_showing_the_registers_does_not_change_them(self):
+        self.b.poke(REG_A, bytes([0x4B, 0x01, 0x07, 0xFD, 0xA1]))
+        first = self.run_line('P').out
+        self.assertEqual(self.b.peek(REG_A, 5), bytes([0x4B, 0x01, 0x07, 0xFD, 0xA1]))
+        self.assertEqual(self.run_line('P').out, first)                  # and the second time it is the same
+
     def test_p_inside_a_line_is_not_a_hex_digit(self):
         self.b.poke(0x0400, b'\x5A')
         self.assertEqual(self.run_line('400').out, '\r\n0400: 5A')        # nothing changed for the numbers
