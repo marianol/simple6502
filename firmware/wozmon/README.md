@@ -35,7 +35,8 @@ Three `JMP`s at the start of the `MONITOR` region ($FF00). They are fixed addres
 
 ## Memory
 
-The monitor itself is in $FF09-$FFCA of the `MONITOR` region ($FF00-$FFF9), with the entry points. The commands (`R`, `L`, `S`, `I`, `K`) and the
+The monitor itself is in $FF09-$FFF7 of the `MONITOR` region ($FF00-$FFF9), with the entry points. That includes the 45 bytes that print the registers
+(`REGDISPLAY`), 2 bytes are free. The commands (`R`, `L`, `S`, `P`, `I`, `K`) and the
 banner do not fit there, they are in their own segment `WOZCMD`, which the linker puts in the BIOS area of the ROM, right after the BIOS code.
 
 Its variables (`XAML`, `YSAV`, `MODE` and `WOZ_LINE`) are declared in `zeropage_wozmon.s`, in the range that `../zeropage.s` reserves for WozMon, and listed in the
@@ -52,6 +53,7 @@ WozMon does not touch the hardware. It asks the BIOS for everything:
 | The line, with the prompt, the editing keys and upper case | `BIOS_SERIAL_GETLINE` |
 | To print a character, two hex digits, CR + LF, a string | `BIOS_SERIAL_OUT`, `BIOS_SERIAL_HEX`, `BIOS_OUT_CRLF`, `BIOS_SERIAL_STR` |
 | The `L` and `S` commands | `BIOS_IHEX_LOAD`, `BIOS_IHEX_SAVE` |
+| The `R` command | `BIOS_REG_SAVE` (the registers are shown by WozMon itself, `P` shows them again) |
 | The `I` and `K` commands | `BIOS_BASIC_WARM`, `BIOS_BASIC_COLD` (and the `BIOS_BASIC_STARTED` flag), `BIOS_KRUSADER` |
 
 ## Changes from the original
@@ -61,7 +63,9 @@ WozMon does not touch the hardware. It asks the BIOS for everything:
 - The parser runs a line from anywhere in memory (`BIOS_WOZ_RUNLINE`), so other programs can use the monitor syntax. It returns the result in the
   carry, like the BIOS routines do: clear = the line ran, set = bad input (the monitor shows a `?`).
 - 16 bytes per line in the examine, not 8.
-- The commands `R` (run), `L` (load Intel HEX), `S` (save Intel HEX), `I` (the BASIC interpreter, it was `X`) and `K` (Krusader).
+- The commands `R` (run), `L` (load Intel HEX), `S` (save Intel HEX), `P` (show the registers), `I` (the BASIC interpreter, it was `X`) and `K` (Krusader).
+- After an `R`, WozMon prints the registers and flags the program left (`BIOS_REG_SAVE` keeps them in the zero page bytes of the Intel HEX
+  scratch, the display is in `WOZCMD`), and turns decimal mode off if the program left it on. `P` shows them again.
   The command letters are not hex digits (A-F), so they never clash with an address: `B000` examines $B000.
 - The output goes through the BIOS routines, not the ACIA, so it waits for the transmitter and does not use a delay loop.
 

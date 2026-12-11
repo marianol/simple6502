@@ -5,6 +5,17 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0]
+### Added
+- `BIOS_REG_SAVE` ($804E, slot 26): saves A, X, Y, the flags and the stack pointer in zero page (`BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_SP`, `BIOS_REG_P`) and keeps
+  all of them, so it can be called from anywhere. Showing them is not a BIOS routine: WozMon prints them itself (`A-12 X-34 Y-56 S-FD P-31 nv-bdizC`, in `WOZCMD`).
+  They share the bytes of the Intel HEX scratch (only `REG_P` is a new byte), which are never in use while the registers are looked at: a load or a save destroys them.
+  The save is for WozMon now, and for the `BRK` handlers next (WozMon and Krusader's mini-monitor will share it, each with its own display).
+- WozMon: the `R` command prints the registers and flags the program left when it returns, and the `P` command prints them again. `R` also turns decimal mode off if the
+  program left it on (the BIOS routines need it off). The printing is 45 bytes in WozMon's own region at $FF00 (`REGDISPLAY`, a loop over the 5 registers and the 8 flags that reads the saved bytes with a zero page,X
+  that wraps), 2 bytes are left there. The new line, the tables and the commands are in `WOZCMD`.
+### Tested
+- The saved values and the kept registers and flags, the format, all the flags, the stack pointer, a program that leaves decimal mode on, and that a load destroys them.
 ## [0.19.0]
 ### Added
 - `BIOS_DELAY_MS` ($804B, slot 25): wait A milliseconds, 0 to 255 (0 returns at once). A, X, Y and all the flags are kept. It is the `delay_ms` of

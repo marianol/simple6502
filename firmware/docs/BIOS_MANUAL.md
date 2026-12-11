@@ -42,7 +42,7 @@ BIOS routines are in the jump table below, and the zero page has its own map in 
 
 | Address | Size | What |
 |---|---|---|
-| $8000-$804D | 78 B | **BIOS jump table**: the public entry points programs call, 26 `JMP`s of 3 bytes ($8000 is the cold start) |
+| $8000-$8050 | 81 B | **BIOS jump table**: the public entry points programs call, 27 `JMP`s of 3 bytes ($8000 is the cold start) |
 | $8080-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, interrupt handler, and the WozMon commands (`R`, `L`, `S`, `I`, `K`, which do not fit in WozMon's own space). It uses about 1.4 KB of this, the rest is empty (filled with $00) and free for more BIOS |
 | $CC00-$DBFF | 4 KB | **Krusader**: editor, assembler, disassembler and debugger. Entry point at $CC00 (monitor command `K`) |
 | $DC00-$FEFF | about 9 KB | **MS BASIC**. Entry points at $DC00 (cold start) and $DC03 (warm start). A little free space at the end |
@@ -128,6 +128,7 @@ equate there too or the build fails.
 | $8045 | `BIOS_SERIAL_WAIT` | Wait for a byte from serial, no echo (A = the byte, X and Y preserved) |
 | $8048 | `BIOS_VERSION` | The BIOS version: A = major, X = minor, Y = patch |
 | $804B | `BIOS_DELAY_MS` | Wait A milliseconds (0-255). A, X, Y and the flags are kept |
+| $804E | `BIOS_REG_SAVE` | Save A, X, Y, the flags and the stack pointer in zero page. All of them are kept |
 
 ```asm
 .include "bios_jumptable.inc"
@@ -191,8 +192,9 @@ defined. In this BIOS:
 | `BIOS_VIA_SET_DDR` | X = VIA index, Y = port (0 = A, 1 = B), A = direction bits (1 = output) | | A, X, Y | clear = done. Set = failed: no such VIA, VIA not found, or port not 0 or 1 | 5 | A failed call does nothing. |
 | `BIOS_VIA_READ` | X = VIA index, Y = port | A = the value | X, Y | the same | 5 | |
 | `BIOS_VIA_WRITE` | X = VIA index, Y = port, A = the value | | A, X, Y | the same | 5 | |
-| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.19.0 is A=0, X=19, Y=0. |
+| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.20.0 is A=0, X=20, Y=0. |
 | `BIOS_DELAY_MS` | A = milliseconds, 0 to 255 (0 returns at once) | | A, X, Y and **all the flags** | | 4 | Counts cycles at 1.8432 MHz: N ms take 1844 * N + 43 cycles, never shorter than asked. The 10 ms timer tick makes it about 0.35% longer. For more than 255 ms call it again. |
+| `BIOS_REG_SAVE` | | `BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_P` (the flags without the B flag) and `BIOS_REG_SP` (the stack pointer the caller has after the call) in zero page | A, X, Y and **all the flags** | | 1 | Shares the bytes of the Intel HEX scratch: a load or a save destroys what it saved. |
 | `BIOS_BASIC_COLD` | | | | | | Does not return. MS BASIC cold start (new program, memory cleared). Sets `BASIC_STARTED`. |
 | `BIOS_BASIC_WARM` | | | | | | Does not return. Keeps the program and variables. Only after BASIC has been started and nothing overwrote its zero page (check `BASIC_STARTED`, the monitor `I` command does). |
 | `BIOS_KRUSADER` | | | | | | Does not return. Starts Krusader. |
@@ -252,6 +254,20 @@ supported, the LF is ignored and the line never ends. Set the terminal to send C
         ldx #'>'                    ; the prompt
         jsr BIOS_SERIAL_GETLINE     ; the line is in IN_BUF, Y = its length
 ```
+
+## Saved registers
+
+`BIOS_REG_SAVE` saves A, X, Y, the flags and the stack pointer in zero page (`BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_SP`, `BIOS_REG_P`), and gives them all back, so a
+program or a handler can call it without changing anything. Showing them is up to the program: WozMon prints them like this after an `R`, and with `P`:
+
+```
+A-12 X-34 Y-56 S-FD P-31 nv-bdizC
+```
+
+The flags are N V - B D I Z C, a capital letter when the flag is set and lower case when it is clear. `S` is the stack pointer the caller has after the call returns, so it shows a program
+that returned with the stack unbalanced. The B flag does not exist in the processor (the `PHP` instruction always pushes it), so it is not saved. WozMon calls `BIOS_REG_SAVE` after an `R` and prints what it saved.
+
+The saved bytes are the Intel HEX scratch of the zero page, which is not in use while you look at them. A load or a save, by any program, destroys them.
 
 ## Delay
 
@@ -333,7 +349,9 @@ as in the original WozMon (`FF00`, `FF00.FF0F`, `0300:A9 00 60`).
 The single-letter commands are in the WozMon module ([wozmon/](../wozmon/README.md)), which uses the BIOS only through the jump table (the
 `L` and `S` commands are `BIOS_IHEX_LOAD` and `BIOS_IHEX_SAVE`). In addition to WozMon's examine/store syntax:
 
-- `R` - run the program at the last examined address (returns to the monitor on `RTS`).
+- `R` - run the program at the last examined address (returns to the monitor on `RTS`). When it returns, the monitor prints the registers and flags the
+  program left (`A-12 X-34 Y-56 S-F9 P-21 nv-bdizC`, see [Saved registers](#saved-registers)). If the program left decimal mode on, the monitor turns it off.
+- `P` - show the registers and flags again, the ones saved by the last `R`. A load or a save (`L`, `S`) destroys them.
 - `I` - the BASIC interpreter. It warm starts BASIC (`READY.`, the program and
   variables are kept). If BASIC has not been started since reset it cold starts it instead,
   because a warm start needs what the cold start sets up. The BASIC `MONITOR` statement

@@ -13,7 +13,7 @@
 ; - updates to use standard ASCII (not Apple 1 bit 7 set)
 ; - input now case insensitive
 ; - the line is read by the BIOS (BIOS_SERIAL_GETLINE), and the parser can run a line from anywhere (BIOS_WOZ_RUNLINE)
-; - the commands R, L, S, I and K are in this file (they were in the BIOS). I starts BASIC, the interpreter (it was X)
+; - the commands R, L, S, P, I and K are in this file (they were in the BIOS). I starts BASIC, the interpreter (it was X)
 ; - the output goes through the BIOS routines (the serial out, the hex digits), not the ACIA
 ; - 16 bytes per line in the examine
 ;
@@ -180,13 +180,42 @@ MOD8CHK:
                 AND     #$0F           ; * Changed to display 16 bytes per line AND #$07 ; For MOD 8 = 0  #%0000.0111
                 BPL     NXTPRNT        ; Always taken.
 ; ----------------------------------------------------------------------------
+; REGDISPLAY: the printing of SHOWREGS, 13 steps with X counting from -13 up to 0. Y holds the flags (the saved P), they are shifted out of Y
+; so the saved P is left as it was.
+;   X = $F3-$F7 (-13 to -9): the 5 registers: the name, "-", the value, a space. X = $F8-$FF: the 8 flags, one letter each.
+; The zero page,X reads wrap at 256: BIOS_REG_A-$F3 plus X = BIOS_REG_A + 0..4. The tables are in the WOZCMD segment.
+; ----------------------------------------------------------------------------
+REGDISPLAY:
+                LDY     BIOS_REG_P     ; the flags
+                LDX     #$F3           ; -13: 5 registers and 8 flags
+SRLOOP:         CPX     #$F8           ; the carry is clear for the registers, set for the flags
+                BCS     SRFLAG
+                LDA     REGNAMES-$F3,X ; the name of the register: REGNAMES + 0..4
+                JSR     ECHO
+                LDA     #'-'
+                JSR     ECHO
+                LDA     <(BIOS_REG_A-$F3),X ; and its value, A X Y S P are one after the other
+                JSR     PRBYTE
+                LDA     #' '
+                BNE     SRSET          ; always taken, $20 is not 0
+SRFLAG:         TYA                    ; the next flag, from bit 7, to the carry. Y keeps what is left of them
+                ASL
+                TAY
+                LDA     REGFLAGS-$F8,X ; the letter of the flag: REGFLAGS + 0..7
+                BCS     SRSET
+                ORA     #$20           ; lower case when it is clear (the - is not changed)
+SRSET:          JSR     ECHO
+                INX
+                BNE     SRLOOP         ; until X wraps from $FF to 0
+                RTS
+; ----------------------------------------------------------------------------
 ; The commands and the banner do not fit in the MONITOR region at $FF00 (it is 250 bytes), they are in
 ; their own segment, in the BIOS region of the ROM.
 ; ----------------------------------------------------------------------------
 .segment "WOZCMD"
 ; ----------------------------------------------------------------------------
 ; COMMANDS: the single letter commands. Called with the current character of the line in A.
-; R (run), L (load Intel HEX), S (save Intel HEX), I (the BASIC interpreter) and K (Krusader).
+; R (run), L (load Intel HEX), S (save Intel HEX), P (show the registers), I (the BASIC interpreter) and K (Krusader).
 ; If the character is none of these it returns with A and X unchanged, and WozMon continues with its
 ; hex parse. R, L and S end the line: WOZ_EXIT returns to the caller of WOZ_RUNLINE with the carry of
 ; the command (clear, or set for an L with a checksum error). I and K do not return.
@@ -199,6 +228,8 @@ COMMANDS:
                 BEQ     CMDLOAD
                 CMP     #'S'           ; save Intel HEX?
                 BEQ     CMDSAVE
+                CMP     #'P'           ; show the registers?
+                BEQ     CMDREGS
                 CMP     #'I'           ; the BASIC interpreter?
                 BEQ     CMDBASIC
                 CMP     #'K'           ; start Krusader?
@@ -206,9 +237,16 @@ COMMANDS:
                 RTS                    ; not a command, back to the hex parse (A,X intact)
 CMDRUN:
                 JSR     RUNSUB         ; JSR so an RTS from the user program returns here
+                JSR     BIOS_REG_SAVE  ; the registers as the program left them (A, X, Y, the flags, the stack pointer)
+                CLD                    ; the BIOS needs decimal mode off, a program can leave it on (REG_SAVE has the D flag it left)
+                JSR     SHOWREGS       ; and show them
                 CLC                    ; the command ran: carry clear
                 BCC     WOZ_EXIT       ; always
 RUNSUB:         JMP     (XAML)         ; run at the last XAM address
+CMDREGS:
+                JSR     SHOWREGS       ; the registers saved by the last R (an L or an S destroys them)
+                CLC                    ; the command ran: carry clear
+                BCC     WOZ_EXIT       ; always
 CMDLOAD:
                 JSR     BIOS_IHEX_LOAD ; carry: clear = loaded, set = checksum error. It is the result of the command
                 BRA     WOZ_EXIT
@@ -217,6 +255,17 @@ CMDSAVE:                               ; The range was set with the block syntax
 WOZ_EXIT:       PLA                    ; Ends an R, L or S command. COMMANDS was called from WOZ_RUNLINE, so drop its
                 PLA                    ; return address and return to the caller of WOZ_RUNLINE. The carry is the result
                 RTS                    ; of the command
+; ----------------------------------------------------------------------------
+; SHOWREGS: print the registers and flags that BIOS_REG_SAVE saved, on a new line:  A-12 X-34 Y-56 S-FD P-31 nv-bdizC
+; The flags are N V - B D I Z C: a capital letter when the flag is set, lower case when it is clear (bit 5 is always a -).
+; The saved bytes are the BIOS_REG_* of the BIOS zero page, one after the other in the order A, X, Y, S, P. Decimal mode must be off.
+; The printing is REGDISPLAY, in the MONITOR region, where every byte counts: this part only does the new line.
+; ----------------------------------------------------------------------------
+SHOWREGS:
+                JSR     BIOS_OUT_CRLF
+                JMP     REGDISPLAY     ; it returns to our caller
+REGNAMES:       .byte   "AXYSP"
+REGFLAGS:       .byte   "NV-BDIZC"
 CMDBASIC:
                 ; BASIC resets the stack itself, so the return address of the JSR to COMMANDS can stay.
                 LDA     BIOS_BASIC_STARTED ; has BASIC been started since reset?

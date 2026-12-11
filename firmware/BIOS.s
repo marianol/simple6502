@@ -7,7 +7,7 @@
 .debuginfo +
 
 VERSION_MAJOR = 0               ; The version number. BIOS_VERSION returns these three numbers
-VERSION_MINOR = 19
+VERSION_MINOR = 20
 VERSION_PATCH = 0
 .define VERSION .sprintf("%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)   ; and the banner has the text
 
@@ -684,7 +684,7 @@ discard_input:
   bra @wait
 
 ; bios_version: BIOS_VERSION
-; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.19.0 is A=0, X=19, Y=0).
+; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.20.0 is A=0, X=20, Y=0).
 bios_version:
   lda #VERSION_MAJOR
   ldx #VERSION_MINOR
@@ -826,6 +826,32 @@ delay_ms:
   rts                   ; 6 cycles
 delay_ms_end:
 .assert (delay_ms >> 8) = ((delay_ms_end - 1) >> 8), lderror, "delay_ms crosses a page boundary, its timing would be wrong"
+; ### Saved registers ###
+; reg_save: BIOS_REG_SAVE
+; Saves A, X, Y, the flags and the stack pointer in REG_A, REG_X, REG_Y, REG_P and REG_SP (zero page, they share the Intel HEX scratch). It is
+; for the code that runs a program and wants to know what it left: WozMon after an R, and the BRK handlers. The programs print them
+; themselves (WozMon has its own display, Krusader has its own).
+; A, X, Y and the flags come back as they were. The B flag is not saved (PHP always sets it). REG_SP is the stack pointer the caller has after
+; this routine returns.
+; Stack: 1 byte.
+reg_save:
+  sta REG_A
+  stx REG_X
+  sty REG_Y
+  php
+  pla                   ; A = the flags
+  and #$EF              ; without the B flag
+  sta REG_P
+  tsx
+  inx                   ; the 2 bytes of the JSR that called us
+  inx
+  stx REG_SP
+  ldx REG_X             ; give everything back
+  lda REG_P
+  pha
+  lda REG_A
+  plp
+  rts
 ; ### Hex & ASCII Helpers ###
 
 ; get_hex_byte:
