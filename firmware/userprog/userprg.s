@@ -400,7 +400,90 @@ SD_send_cmd:
   clc                     ; Success
   rts
 
+; SD_read_block:
+; A = start address
+SD_read_block:
+  jsr SPI_CS1_enable
+  ; READ_SINGLE_BLOCK: Read 512-byte sector 1
+  ; It will be better to build this command on the fly and receive the 
+  ; Sector/Byte and read the type of card from BIOS_SD_TYPE
+  ;
+  ; Byte 0: Command Index > $17 or $40 = $51 
+  ; Bytes 1 to 4: for SDSC (V1.x or V2.0 with CCS=0): this 32bit argument is 
+  ; the Byte address (multiply LBA by 512, e.g., sector 1 is $00 $00 $02 $00).
+  ; Byte 5: CRC7 + Stop Bit, this is disabled by default in SPI
+  lda #<sd_cmd17_SC
+  ldx #>sd_cmd17_SC
+  jsr SD_send_cmd
+  cmp #$00 ; Expected R1: $00 (No errors, card ready)
+  bne @fail
+  ; wait for data token at least 100ms
+  ldy #$FF          ; Outer timeout counter
+@token_outer:
+  ldx #$FF          ; Inner timeout counter
+@token_wait:
+  jsr SPI_read_byte
+  cmp #$FE          ; Start Block Token
+  beq @start_block  ; ready to read data
+  bpl @data_error   ; $01–$0F = Data Error Token 
+  dex
+  bne @token_wait
+  dey
+  bne @token_outer
+  beq @fail         ; timeout
 
+@start_block:       ; read 512 Bytes of data and store im memory
+  jsr SD_read_data_512 ; read 512 bytes
+  bra @done
+
+@data_error: 
+  ; $01–$0F = Data Error Token 
+  ; bits 7–4 always set to 0
+  ; bit 0 = error, bit 1 = CC error, bit 2 = card ECC failed, bit 3 = out of range
+
+  ; Do something to mark this is a Data Error 
+  tax
+  ; falltrough to fail
+@fail:
+  jsr SPI_CS1_disable
+  sec
+  rts
+
+@done:
+  jsr SPI_CS1_disable
+  ldx #8                  ; 8 trailing clocks with CS=1 so card releases MISO
+  jsr SD_idle_clocks
+  clc                     ; Clear carry = Success
+  rts
+
+; SD_read_data_512:
+;   Reads 512 data bytes into (SD_BUF_PTR) and clocks out 2 CRC bytes.
+;   Assumes:
+;     - CS is already asserted LOW
+;     - The $FE Start Block Token has just been received
+;     - SPI_transfer sends A, returns received byte in A, and preserves X & Y
+;   Clobbers: A, X, Y, SD_BUF_PTR+1 (incremented by 2)
+SD_read_data_512:
+  ldx #$02            ; 2 pages x 256 bytes = 512 bytes
+  ldy #$00            ; Byte offset within current 256-byte page
+
+@read_loop:
+  lda #$FF            ; Keep MOSI HIGH while clocking in data
+  jsr SPI_transfer
+  sta (SD_BUF_PTR),y
+  iny
+  bne @read_loop      ; Loop 256 times for the current page
+
+  inc SD_BUF_PTR+1    ; Advance pointer to the second 256-byte page
+  dex
+  bne @read_loop      ; Repeat for the second page (total 512 bytes)
+
+  ; Clock out and discard the 2 trailing CRC-16 bytes
+  lda #$FF
+  jsr SPI_transfer ; CRC high byte (returned in A if you want to save/check it)
+  lda #$FF
+  jsr SPI_transfer ; CRC low byte
+  rts
 
 ; SD Commands
 ; format: Command byte, data 1, data 2, data 3, data 4, CRC
@@ -414,8 +497,11 @@ sd_cmd10:   ; SEND_CID: Read 16-byte Card Identification register
   .byte $4A, $00, $00, $00, $00, $FF
 sd_cmd13:   ; SEND_STATUS: Read 16-bit internal card status (R2)
   .byte $4D, $00, $00, $00, $00, $FF
-sd_cmd17:   ; READ_SINGLE_BLOCK: Read 512-byte sector 1
+; SD CMD17 EAD_SINGLE_BLOCK: Read 512-byte
+sd_cmd17_HC:   ; SD_SDHC Block-addressed > $01 = 1 unit = 512 bytes
   .byte $51, $00, $00, $00, $01, $FF
+sd_cmd17_SC:   ; SD_SDSC Byte-addressed > $0200 = 1 * 512 = 512 bytes
+  .byte $51, $00, $00, $02, $00, $FF
 sd_cmd24:   ; WRITE_BLOCK: Write 512-byte sector 1
   .byte $58, $00, $00, $00, $01, $FF
 sd_cmdbsz:  ; SET_BLOCKLEN (CMD16): Set block size to 512 bytes
