@@ -5,6 +5,12 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- `SD_BUF` ($3A-$3B) and `SD_LBA` ($3C-$3F), the zero page arguments of the SD block routines that are coming. `BIOS_SD_BUF` and `BIOS_SD_LBA` are in `bios_jumptable.inc`.
+### Changed
+- `SD_TYPE` moved from $EE to $39, so all the SD variables are together in $39-$3F, and the top of the zero page ($EE-$FF) is free. `BIOS_SD_TYPE` has the new address:
+  a program built with an older `bios_jumptable.inc` has to be assembled again. Krusader has asserts that keep its variables off $39-$3B.
 ## [0.20.0]
 ### Added
 - `BIOS_REG_SAVE` ($804E, slot 26): saves A, X, Y, the flags and the stack pointer in zero page (`BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_SP`, `BIOS_REG_P`) and keeps

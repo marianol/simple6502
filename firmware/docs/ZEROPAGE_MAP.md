@@ -28,10 +28,10 @@ Status: `BASIC` = BASIC only, `WozMon volatile` = WozMon only, scratch of the mo
 
 ## Overlaps
 
-None. BASIC's block is $4A-$DD (`BASIC_ZP_START` and `BASIC_ZP_END` in `zeropage.s`). $47-$49 is free below it and $DE-$DF is free above it, before the BIOS `TOCKS` at $E0. `MEMSIZ` at $E3-$E4 is the BIOS `RAM_SIZE`, shared on purpose.
+None. BASIC's block is $4A-$DD (`BASIC_ZP_START` and `BASIC_ZP_END` in `zeropage.s`). $40-$49 is free below it and $DE-$DF is free above it, before the BIOS `TOCKS` at $E0. `MEMSIZ` at $E3-$E4 is the BIOS `RAM_SIZE`, shared on purpose.
 
 ## Krusader
-Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon ($24-$29), Intel HEX ($30-$37) and BASIC ($4A-$DD), none of which run at the same time. It never touches the BIOS system variables ($E0-$EE), and two asserts in `zeropage.inc` check that. Its global symbol table pointers are at $5C-$61, moved there from $E9-$EE for that reason. The `!` command runs WozMon's parser, which overwrites a few of Krusader's temporary variables (at $29 and $30), and Krusader uses those only while it assembles or searches a table. Krusader overwrites BASIC's variables in $4A-$61, which include the jump vectors BASIC sets up at its cold start, so a BASIC warm start after Krusader would crash. Its IOBUF at $00 is also used by the POST fault beacon, which only writes it when the POST fails. Krusader overwrites the BASIC variables, so its entry clears `BASIC_STARTED` and the monitor `I` command cold starts BASIC afterwards. This map has no Krusader column, the table below is for BASIC and the BIOS.
+Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon ($24-$29), Intel HEX ($30-$37) and BASIC ($4A-$DD), none of which run at the same time. It never touches the BIOS system variables ($E0-$ED), or SD_TYPE and SD_BUF ($39-$3B), and the asserts in `zeropage.inc` check that. SD_LBA ($3C-$3F) is overlapped by `CURMNE`..`LVALH`, temporaries of the assembler that nothing keeps between commands. Its global symbol table pointers are at $5C-$61, moved there from $E9-$EE for that reason. The `!` command runs WozMon's parser, which overwrites a few of Krusader's temporary variables (at $29 and $30), and Krusader uses those only while it assembles or searches a table. Krusader overwrites BASIC's variables in $4A-$61, which include the jump vectors BASIC sets up at its cold start, so a BASIC warm start after Krusader would crash. Its IOBUF at $00 is also used by the POST fault beacon, which only writes it when the POST fails. Krusader overwrites the BASIC variables, so its entry clears `BASIC_STARTED` and the monitor `I` command cold starts BASIC afterwards. This map has no Krusader column, the table below is for BASIC and the BIOS.
 ## Map
 
 | Bytes | Size | BASIC | BIOS / WozMon | Status | Notes |
@@ -50,7 +50,10 @@ Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon 
 | $36 | 1 |  | IHEX_SUM / REG_Y | BIOS volatile | Intel HEX scratch / Y saved |
 | $37 | 1 |  | IHEX_TMP / REG_SP | BIOS volatile | Intel HEX scratch / the stack pointer saved (the one the caller has after the call returns) |
 | $38 | 1 |  | REG_P | BIOS volatile | the flags saved (without the B flag). The only byte of the saved registers that is not shared |
-| $39-$49 | 17 |  |  | free |  |
+| $39 | 1 |  | SD_TYPE | BIOS state | the type of the SD card the BIOS found: `SD_ERR` (none or failed, the reset sets it), `SD_MMC`, `SD_SDSC` or `SD_SDHC`. Programs may read it (public, `BIOS_SD_TYPE`) |
+| $3A-$3B | 2 |  | SD_BUF | BIOS volatile | SD block routines: the address of the 512 byte buffer, low byte first (public, `BIOS_SD_BUF`). Set it before each call |
+| $3C-$3F | 4 |  | SD_LBA | BIOS volatile | SD block routines: the block number, 32 bits, low byte first (public, `BIOS_SD_LBA`). Set it before each call. SDSC and MMC cards get it times 512 as a byte address, SDHC and SDXC as it is |
+| $40-$49 | 10 |  |  | free |  |
 | $4A-$4C | 3 | USR |  | BASIC | `USR(x)` vector, a `JMP`. Set to IQERR at startup. POKE USR+1 (low) and USR+2 (high) to set the routine address |
 | $4D-$4F | 3 | GORESTART |  | BASIC |  |
 | $50-$52 | 3 | GOSTROUT |  | BASIC |  |
@@ -125,8 +128,7 @@ Krusader (`krusader/zeropage.inc`) uses $00-$61 and $F0-$FF. It overlaps WozMon 
 | $EA | 1 |  | MACHINE_CONFIG | BIOS state | one bit per peripheral the BIOS initialized (bit 0 serial, bit 1 VIA1, bit 2 VIA2). Programs may read it, see `bios_jumptable.inc` |
 | $EB | 1 |  | GETLINE_FLAGS | BIOS volatile | option flags of the `serial_getline` call in progress (bit 7 no echo, bit 6 uppercase, bit 5 prompt) |
 | $EC-$ED | 2 |  | BRK_VECTOR | BIOS state | where the IRQ handler jumps for a `BRK` (low byte first). The reset points it at an `RTI`. Krusader sets it to its own handler. See `BIOS_BRK_VECTOR` in `bios_jumptable.inc` |
-| $EE | 1 |  | SD_TYPE | BIOS state | the type of the SD card the BIOS found: `SD_ERR` (none or failed, the reset sets it), `SD_MMC`, `SD_SDSC` or `SD_SDHC`. Programs may read it, see `bios_jumptable.inc` |
-| $EF-$FF | 17 |  |  | free | Krusader uses $F0-$FF while it runs, see above |
+| $EE-$FF | 18 |  |  | free | Krusader uses $F0-$FF while it runs, see above |
 
 ## What the Zxx variables do
 
@@ -144,7 +146,7 @@ These have no descriptive name in the MS BASIC source. Descriptions come from re
 ## Totals
 
 * BASIC uses 150 bytes ($4A-$DD in one block, plus MEMSIZ at $E3-$E4, shared with the BIOS RAM_SIZE).
-* The BIOS uses 25 bytes, and WozMon 6.
-* 77 bytes are free in both. Krusader is not counted: it overlaps the others (see above).
+* The BIOS uses 31 bytes, and WozMon 6.
+* 71 bytes are free in both. Krusader is not counted: it overlaps the others (see above).
 * `BASIC_ZP_START` = $4A (in `zeropage.s`). The variables in `zeropage_basic.s` follow each other from there.
 * `STACK_TOP` ($FA) is a stack page offset, not a zero page address.

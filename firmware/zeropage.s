@@ -83,11 +83,35 @@ REG_P:                  ; the flags, without the B flag (PHP always sets it). Th
   .res 1
 .assert * <= BASIC_ZP_START, error, "zero page: Intel HEX block runs into the BASIC variables"
 ; ----------------------------------------------------------------------------
+; $39-$3F SD card driver
+; All the SD variables are here. SD_TYPE is STATE (kept between calls). SD_BUF and SD_LBA are VOLATILE: the arguments of the block routines,
+; set them before each call. Krusader keeps clear of $39-$3B (SD_TYPE and SD_BUF), and uses $3C-$3F (SD_LBA) only as temporaries
+; while it assembles, so it does no harm between its commands.
+; ----------------------------------------------------------------------------
+.org $39
+SD_TYPE:                ; STATE. The type of the SD card the BIOS found: SD_ERR (none or failed, the reset sets it), SD_MMC, SD_SDSC or SD_SDHC
+  .res 1                ; (SD_* in bios_jumptable.inc). Set by the SD card initialization, kept until the next one.
+SD_BUF:                 ; VOLATILE. Address of the 512 byte buffer of a block read or write (LO/HI)
+SD_BUF_L:
+  .res 1
+SD_BUF_H:
+  .res 1
+SD_LBA:                 ; VOLATILE. Block number to read or write, 32 bits, low byte first. The routines turn it into a byte address
+SD_LBA_0:               ; (block * 512) for SDSC and MMC cards, SDHC and SDXC take the block number as it is
+  .res 1
+SD_LBA_1:
+  .res 1
+SD_LBA_2:
+  .res 1
+SD_LBA_3:
+  .res 1
+.assert * <= BASIC_ZP_START, error, "zero page: SD block runs into the BASIC variables"
+; ----------------------------------------------------------------------------
 ; BASIC_ZP_START-BASIC_ZP_END: reserved for BASIC.
 ; ----------------------------------------------------------------------------
 
 ; ----------------------------------------------------------------------------
-; $E0-$EE BIOS system variables
+; $E0-$ED BIOS system variables
 ; ----------------------------------------------------------------------------
 .org $E0
 TOCKS:                  ; Jiffy-like clock, 3 bytes, ~10ms per tick
@@ -121,7 +145,5 @@ GETLINE_FLAGS:         ; VOLATILE. Option flags of the serial_getline call in pr
   .res 1                ; Set from A on every call, only meaningful while serial_getline runs.
 BRK_VECTOR:             ; Where the IRQ handler jumps when the interrupt is a BRK. The reset points it at an
   .res 2                ; RTI. A program with its own BRK handler (Krusader) puts the address here.
-SD_TYPE:               ; STATE. The type of the SD card the BIOS found: SD_ERR (none or failed, the reset sets it), SD_MMC, SD_SDSC or SD_SDHC
-  .res 1                ; (SD_* in bios_jumptable.inc). Set by the SD card initialization, kept until the next one.
 .assert * <= $100, error, "zero page: BIOS system block runs past the end of the zero page"
 .assert TOCKS > BASIC_ZP_END, error, "zero page: BIOS system block overlaps the BASIC variables"

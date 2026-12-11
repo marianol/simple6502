@@ -7,8 +7,9 @@
 ; their variables are initialised by each of them when they start. The ! command runs WozMon's parser
 ; in the middle of a Krusader session: it overwrites $29 and $30, which Krusader only uses while it
 ; assembles or searches a table, so it does no harm between commands. The BIOS system variables
-; ($E0-$EE: TOCKS, RAM_SIZE, the RX pointers, PTR_TX, BASIC_STARTED, MACHINE_CONFIG,
-; GETLINE_FLAGS, the BRK vector and SD_TYPE) are never touched. BASIC's variables are overwritten, so the
+; ($E0-$ED: TOCKS, RAM_SIZE, the RX pointers, PTR_TX, BASIC_STARTED, MACHINE_CONFIG,
+; GETLINE_FLAGS and the BRK vector) are never touched. Nor are SD_TYPE and SD_BUF ($39-$3B). SD_LBA ($3C-$3F) is overlapped by CURMNE..LVALH, temporaries
+; of the assembler that nothing keeps between commands. BASIC's variables are overwritten, so the
 ; entry point (KENTRY in rom.asm) clears BASIC_STARTED and the monitor I command cold starts BASIC.
 ;
 ; KRUSADER - An Editor/Assembler/Disassembler for the Replica 1
@@ -105,6 +106,9 @@ COUNT         = NFREF
 PCL           = CURPCL
 PCH           = CURPCH
 ; The BIOS system variables must be left alone: every Krusader variable is below $E0 or at
-; $F0 and up, clear of $E0-$EF (the BIOS zero page block, the BRK vector and SD_TYPE).
+; $F0 and up, clear of $E0-$EF (the BIOS zero page block and the BRK vector).
 .assert NLSYM < $E0, error, "zero page: the global symbol table pointers run into the BIOS system variables"
 .assert CURPCL >= $F0, error, "zero page: the high variables run into the BIOS system variables"
+; SD_TYPE and SD_BUF ($39-$3B) are kept between calls, so no Krusader variable may use them.
+.assert YSAV < $39, error, "zero page: a Krusader variable runs into SD_TYPE or SD_BUF"
+.assert CURMNE >= $3C, error, "zero page: a Krusader variable runs into SD_TYPE or SD_BUF"

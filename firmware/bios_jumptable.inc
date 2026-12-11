@@ -61,8 +61,12 @@ BIOS_REG_SAVE       = BIOS_JUMPTABLE + 26*3 ; $804E save A, X, Y, the flags and 
 ; Machine configuration byte, in zero page. One bit per peripheral: the BIOS sets it when it has
 ; found and initialized the peripheral. 
 BIOS_MACHINE_CONFIG = $EA
-; The type of the SD card the BIOS found, in zero page: one of the SD_* values below. The reset sets it to SD_ERR.
-BIOS_SD_TYPE        = $EE
+; The SD card variables, in zero page. BIOS_SD_TYPE is the type of the SD card the BIOS found: one of the SD_* values below, the reset sets it to SD_ERR.
+; BIOS_SD_BUF (2 bytes, low byte first) is the address of the 512 byte buffer of a block read or write, BIOS_SD_LBA (4 bytes, low byte first) is the block
+; number. Set both before each call, the BIOS changes them.
+BIOS_SD_TYPE        = $39
+BIOS_SD_BUF         = $3A
+BIOS_SD_LBA         = $3C
 SD_ERR              = $00               ; no card, or the initialization failed
 SD_MMC              = $01               ; MMC card
 SD_SDSC             = $02               ; SD card up to 2 GB, byte addressed

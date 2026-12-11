@@ -120,4 +120,6 @@ MONITOR = J_MONITOR
 .assert BRK_VECTOR = BIOS_BRK_VECTOR, lderror, "BRK_VECTOR in zeropage.s does not match BIOS_BRK_VECTOR in bios_jumptable.inc"
 .assert BASIC_STARTED = BIOS_BASIC_STARTED, lderror, "BASIC_STARTED in zeropage.s does not match BIOS_BASIC_STARTED in bios_jumptable.inc"
 .assert SD_TYPE = BIOS_SD_TYPE, lderror, "SD_TYPE in zeropage.s does not match BIOS_SD_TYPE in bios_jumptable.inc"
+.assert SD_BUF = BIOS_SD_BUF, lderror, "SD_BUF in zeropage.s does not match BIOS_SD_BUF in bios_jumptable.inc"
+.assert SD_LBA = BIOS_SD_LBA, lderror, "SD_LBA in zeropage.s does not match BIOS_SD_LBA in bios_jumptable.inc"
 .assert IN_BUF = BIOS_IN_BUF, lderror, "IN_BUF in defines_simple6502.s does not match BIOS_IN_BUF in bios_jumptable.inc"
