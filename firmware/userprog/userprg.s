@@ -412,27 +412,44 @@ SD_read_block:
   ; Bytes 1 to 4: for SDSC (V1.x or V2.0 with CCS=0): this 32bit argument is 
   ; the Byte address (multiply LBA by 512, e.g., sector 1 is $00 $00 $02 $00).
   ; Byte 5: CRC7 + Stop Bit, this is disabled by default in SPI
+
+  ; SD_LBA is not used now but will use used when I build the CMD17 here
+  lda #$01
+  sta BIOS_SD_LBA
+  stz BIOS_SD_LBA+1
+  stz BIOS_SD_LBA+2
+  stz BIOS_SD_LBA+3
+  
+
+  ; use the hardcoded CMD 17 for SDSC cards (that is the one I have now)
   lda #<sd_cmd17_SC
   ldx #>sd_cmd17_SC
   jsr SD_send_cmd
   cmp #$00 ; Expected R1: $00 (No errors, card ready)
   bne @fail
-  ; wait for data token at least 100ms
-  ldy #$FF          ; Outer timeout counter
+  ; Wait for the data token, 100 ms at least (the spec allows about 100 ms for a read).
+  ; One poll takes about 215 us, so 3 x 255 polls is about 165 ms
+  ldy #$03          ; Outer timeout counter
 @token_outer:
   ldx #$FF          ; Inner timeout counter
 @token_wait:
   jsr SPI_read_byte
   cmp #$FE          ; Start Block Token
   beq @start_block  ; ready to read data
-  bpl @data_error   ; $01–$0F = Data Error Token 
-  dex
+  cmp #$FF          ; previous CMP sets N from A - $FF, so test for $FF explicitly
+  bne @data_error   ; not busy and not the token: $01-$0F = Data Error Token
+  dex               ; $FF = card still busy, keep polling
   bne @token_wait
   dey
   bne @token_outer
-  beq @fail         ; timeout
+  beq @fail         ; timeout maybe jump somewhere else to show we exited with a timeout?
 
 @start_block:       ; read 512 Bytes of data and store im memory
+  ; store the red bytes in $0300
+  ; 
+  stz BIOS_SD_BUF
+  lda #$03
+  sta BIOS_SD_BUF+1
   jsr SD_read_data_512 ; read 512 bytes
   bra @done
 
@@ -446,7 +463,9 @@ SD_read_block:
   ; falltrough to fail
 @fail:
   jsr SPI_CS1_disable
-  sec
+  ldx #8                  ; 8 trailing clocks with CS=1 so card releases MISO
+  jsr SD_idle_clocks
+  sec                     ; Set carry = Error
   rts
 
 @done:
@@ -457,7 +476,7 @@ SD_read_block:
   rts
 
 ; SD_read_data_512:
-;   Reads 512 data bytes into (SD_BUF_PTR) and clocks out 2 CRC bytes.
+;   Reads 512 data bytes into (BIOS_SD_BUF) and clocks out 2 CRC bytes.
 ;   Assumes:
 ;     - CS is already asserted LOW
 ;     - The $FE Start Block Token has just been received
@@ -470,11 +489,11 @@ SD_read_data_512:
 @read_loop:
   lda #$FF            ; Keep MOSI HIGH while clocking in data
   jsr SPI_transfer
-  sta (SD_BUF_PTR),y
+  sta (BIOS_SD_BUF),y
   iny
   bne @read_loop      ; Loop 256 times for the current page
 
-  inc SD_BUF_PTR+1    ; Advance pointer to the second 256-byte page
+  inc BIOS_SD_BUF+1   ; Advance pointer to the second 256-byte page
   dex
   bne @read_loop      ; Repeat for the second page (total 512 bytes)
 
