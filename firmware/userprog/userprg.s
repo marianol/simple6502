@@ -460,10 +460,6 @@ SD_read_block:
   beq @fail_push    ; timeout busy A = $FF
 
 @start_block:       ; read 512 Bytes of data and store im memory
-  ; for testing override what was sent and store in page 3 = $0300
-  lda #$03
-  sta BIOS_SD_BUF+1
-
   jsr SD_read_data_512 ; read 512 bytes starting @ BIOS_SD_BUF+1 page
   bra @done
 
@@ -589,4 +585,76 @@ sd_cmd17_start:
 @done:
   lda #$FF
   sta BIOS_IN_BUF,x
+  rts
+
+; SD_test:
+; Test routine to run from WozMon. It runs SD_init and then reads one block into page $03
+; ($0300-$04FF), showing what is going on on the Port B LEDs (bit 7 is the left most):
+;   %00000001  start
+;   %00000011  SD_init running
+;   %11110000  SD_init failed (it stops here)
+;   %1010 00tt SD_init OK, tt is the card type held for 1.5 s: 01 MMC, 10 SDSC, 11 SDHC
+;   %00000111  reading the block
+;   %11111111  steady: the block was read, the test passed
+;   code       blinking 6 times, then steady: the read failed, the code is the error from SD_read_block:
+;              the R1 byte of CMD17, a data error token ($01-$0F), or $FF (timeout, it blinks all LEDs
+;              on and off, so it is not the same as the steady $FF of the success)
+SD_test:
+  jsr VIA_led_init
+  lda #%00000001
+  sta VIA1_PORTB
+  lda #2
+  jsr SD_test_pause       ; 0.5 s so the start is seen
+
+  lda #%00000011
+  sta VIA1_PORTB
+  jsr SD_init
+  bcc @init_ok
+  lda #%11110000          ; SD_init failed
+  sta VIA1_PORTB
+  rts
+
+@init_ok:
+  lda BIOS_SD_TYPE
+  ora #%10100000          ; $A0 | card type
+  sta VIA1_PORTB
+  lda #6
+  jsr SD_test_pause       ; 1.5 s
+
+  lda #%00000111          ; reading
+  sta VIA1_PORTB
+  lda #$03                ; Destination page ($0300)
+  jsr SD_read_block
+  bcc @read_ok
+
+  tay                     ; Y = the error code (the pause keeps X and Y)
+  ldx #6
+@blink:
+  sty VIA1_PORTB
+  lda #1
+  jsr SD_test_pause
+  stz VIA1_PORTB
+  lda #1
+  jsr SD_test_pause
+  dex
+  bne @blink
+  sty VIA1_PORTB          ; leave the code on
+  rts
+
+@read_ok:
+  lda #$FF
+  sta VIA1_PORTB
+  rts                     ; SD_test
+
+; SD_test_pause:
+; Wait A x 250 ms (A must not be 0). Clobbers A, keeps X and Y
+SD_test_pause:
+  phx
+  tax
+@loop:
+  lda #250
+  jsr BIOS_DELAY_MS
+  dex
+  bne @loop
+  plx
   rts
