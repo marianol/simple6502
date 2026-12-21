@@ -401,8 +401,24 @@ SD_send_cmd:
   rts
 
 ; SD_read_block:
-; A = start address
+; A = start page to store the read bytes 
+; The routinr will take the page from A when called, storing it in BIOS_SD_BUF+1 
+; while it stores $00 in BIOS_SD_BUF
+; Returns:     
+;  Carry clear on success, Carry set on Error with error code in A 
+;
+; CMD17 Error returns R1
+; Timeout Error returns $FF
+; Data Error:
+; $01–$0F = Data Error Token 
+; bits 7–4 always set to 0
+; bit 0 = error, bit 1 = CC error, bit 2 = card ECC failed, bit 3 = out of range
+
 SD_read_block:
+  ; Set the read buffer location
+  stz BIOS_SD_BUF
+  sta BIOS_SD_BUF+1
+
   jsr SPI_CS1_enable
   ; READ_SINGLE_BLOCK: Read 512-byte sector 1
   ; It will be better to build this command on the fly and receive the 
@@ -419,14 +435,13 @@ SD_read_block:
   stz BIOS_SD_LBA+1
   stz BIOS_SD_LBA+2
   stz BIOS_SD_LBA+3
-  
 
   ; use the hardcoded CMD 17 for SDSC cards (that is the one I have now)
   lda #<sd_cmd17_SC
   ldx #>sd_cmd17_SC
   jsr SD_send_cmd
-  cmp #$00 ; Expected R1: $00 (No errors, card ready)
-  bne @fail
+  cmp #$00          ; Expected R1: $00 (No errors, card ready)
+  bne @fail_push    
   ; Wait for the data token, 100 ms at least (the spec allows about 100 ms for a read).
   ; One poll takes about 215 us, so 3 x 255 polls is about 165 ms
   ldy #$03          ; Outer timeout counter
@@ -436,35 +451,31 @@ SD_read_block:
   jsr SPI_read_byte
   cmp #$FE          ; Start Block Token
   beq @start_block  ; ready to read data
-  cmp #$FF          ; previous CMP sets N from A - $FF, so test for $FF explicitly
-  bne @data_error   ; not busy and not the token: $01-$0F = Data Error Token
+  cmp #$FF          ; test for $FF explicitly, previous CMP sets N from A - $FF
+  bne @fail_push    ; not busy and not the token: $01-$0F = Data Error Token
   dex               ; $FF = card still busy, keep polling
   bne @token_wait
   dey
-  bne @token_outer
-  beq @fail         ; timeout maybe jump somewhere else to show we exited with a timeout?
+  bne @token_outer              
+  beq @fail_push    ; timeout busy A = $FF
 
 @start_block:       ; read 512 Bytes of data and store im memory
-  ; store the red bytes in $0300
-  ; 
-  stz BIOS_SD_BUF
+  ; for testing override what was sent and store in page 3 = $0300
   lda #$03
   sta BIOS_SD_BUF+1
-  jsr SD_read_data_512 ; read 512 bytes
+
+  jsr SD_read_data_512 ; read 512 bytes starting @ BIOS_SD_BUF+1 page
   bra @done
 
-@data_error: 
-  ; $01–$0F = Data Error Token 
-  ; bits 7–4 always set to 0
-  ; bit 0 = error, bit 1 = CC error, bit 2 = card ECC failed, bit 3 = out of range
-
-  ; Do something to mark this is a Data Error 
-  tax
+@fail_push: 
+  ; save the error in the stack
+  pha
   ; falltrough to fail
 @fail:
   jsr SPI_CS1_disable
   ldx #8                  ; 8 trailing clocks with CS=1 so card releases MISO
   jsr SD_idle_clocks
+  pla                     ; send back the error in A
   sec                     ; Set carry = Error
   rts
 
@@ -531,3 +542,51 @@ sd_cmd58:   ; READ_OCR: Read Operating Conditions Register (CCS bit)
   .byte $7A, $00, $00, $00, $00, $FF
 sd_acmd41:  ; SD_SEND_OP_COND: Start SD/SDHC card initialization
   .byte $69, $40, $00, $00, $00, $FF
+
+; SD CMD17 EAD_SINGLE_BLOCK: Read 512-byte
+; Work in progress !!
+;
+; Byte 0: Command Index > $17 or $40 = $51 
+; Bytes 1 to 4: for SDSC (V1.x or V2.0 with CCS=0): this 32bit argument is 
+; the Byte address (multiply LBA by 512, e.g., sector 1 is $00 $00 $02 $00).
+; Byte 5: CRC7 + Stop Bit, this is disabled by default in SPI
+;
+; Addressing depends on the type of SD Card
+; BIOS_SD_TYPE = $03 SDHC
+; SD_SDHC Block-addressed > $01 = 1 unit = 512 bytes
+; BIOS_SD_TYPE = $01 MMC or $02 SDSC (cards up to 2 GB)
+; SD_SDSC Byte-addressed > $0200 = 512 bytes (1 * 512)
+sd_cmd17_start: 
+  ; A containes the start block number
+  ; build CMD17 in the BIOS_IN_BUF ???
+  pha
+  ldx $00
+  lda #($17 | $40)      ; Byte 0: Command Index >> $17 OR $40 = $51
+  sta BIOS_IN_BUF,x
+  inx
+  lda BIOS_SD_TYPE
+  cmp #SD_SDHC          ; SDHC Card #03
+  beq @block_addr
+  ; fall trough SDSC or MMC = Byte addressed
+  ; 1 * 512 = 512 bytes 
+
+  bra @done
+
+ @block_addr:
+  ; SDHC = Block addressed
+  ; for now we only do 256 block
+  stz BIOS_IN_BUF,x
+  iny
+  stz BIOS_IN_BUF,x
+  iny
+  stz BIOS_IN_BUF,x
+  iny
+  pla
+  sta BIOS_IN_BUF,x
+  iny
+  ; fall trough @done
+
+@done:
+  lda #$FF
+  sta BIOS_IN_BUF,x
+  rts
