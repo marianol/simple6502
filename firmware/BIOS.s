@@ -992,6 +992,9 @@ nmi_handler:
     nop       ; EA
     rti       ; 40
 
+; ### SD card driver ###
+; SPI on a VIA and the SD card routines (BIOS_SD_INIT, BIOS_SD_READ_BLOCK). At the end of the BIOS segment, so the code before it keeps its addresses
+.include "sd_card.s"
 ; -- VECTORS --
 ;.org $fffa
 .segment "RESETVECTORS"
