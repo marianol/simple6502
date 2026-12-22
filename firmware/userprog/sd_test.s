@@ -100,3 +100,34 @@ SD_test_pause:
   bne @loop
   plx
   rts
+
+; SD Commands
+; Fixed 6 byte commands kept for testing by hand (for example to send one with the SPI routines
+; from the monitor). The BIOS has its own copies of the ones sd_init uses, and builds CMD17 from
+; BIOS_SD_LBA. Nothing in this file calls them.
+; format: Command byte, data 1, data 2, data 3, data 4, CRC
+sd_cmd0:    ; GO_IDLE_STATE: Reset card and enter SPI mode
+  .byte $40, $00, $00, $00, $00, $95
+sd_cmd1:    ; SEND_OP_COND: Legacy MMC/SDv1 initialization
+  .byte $41, $00, $00, $00, $00, $FF
+sd_cmd8:    ; SEND_IF_COND: Check voltage range and SDv2 support
+  .byte $48, $00, $00, $01, $AA, $87
+sd_cmd10:   ; SEND_CID: Read 16-byte Card Identification register
+  .byte $4A, $00, $00, $00, $00, $FF
+sd_cmd13:   ; SEND_STATUS: Read 16-bit internal card status (R2)
+  .byte $4D, $00, $00, $00, $00, $FF
+; SD CMD17 READ_SINGLE_BLOCK: Read 512-byte
+sd_cmd17_HC:   ; SD_SDHC Block-addressed > $01 = 1 unit = 512 bytes
+  .byte $51, $00, $00, $00, $01, $FF
+sd_cmd17_SC:   ; SD_SDSC Byte-addressed > $0200 = 1 * 512 = 512 bytes
+  .byte $51, $00, $00, $02, $00, $FF
+sd_cmd24:   ; WRITE_BLOCK: Write 512-byte sector 1
+  .byte $58, $00, $00, $00, $01, $FF
+sd_cmdbsz:  ; SET_BLOCKLEN (CMD16): Set block size to 512 bytes
+  .byte $50, $00, $00, $02, $00, $FF
+sd_cmd55:   ; APP_CMD: Prefix for next application command (ACMD)
+  .byte $77, $00, $00, $00, $00, $FF
+sd_cmd58:   ; READ_OCR: Read Operating Conditions Register (CCS bit)
+  .byte $7A, $00, $00, $00, $00, $FF
+sd_acmd41:  ; SD_SEND_OP_COND: Start SD/SDHC card initialization
+  .byte $69, $40, $00, $00, $00, $FF
