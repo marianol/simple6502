@@ -13,6 +13,7 @@ the monitor, and how to build and burn the ROM. The overview, the checklist and 
 - [Jiffy clock](#jiffy-clock)
 - [Machine configuration byte](#machine-configuration-byte)
 - [VIA ports](#via-ports)
+- [SD card](#sd-card)
 - [Monitor (WozMon)](#monitor-wozmon)
 - [Intel HEX routines](#intel-hex-routines)
 - [BASIC LOAD and SAVE](#basic-load-and-save)
@@ -42,7 +43,7 @@ BIOS routines are in the jump table below, and the zero page has its own map in 
 
 | Address | Size | What |
 |---|---|---|
-| $8000-$8050 | 81 B | **BIOS jump table**: the public entry points programs call, 27 `JMP`s of 3 bytes ($8000 is the cold start) |
+| $8000-$8056 | 87 B | **BIOS jump table**: the public entry points programs call, 29 `JMP`s of 3 bytes ($8000 is the cold start) |
 | $8080-$CBFF | about 19 KB | **BIOS code**: reset and POST, serial port, VIA and jiffy clock, line input, Intel HEX load and save, interrupt handler, and the WozMon commands (`R`, `L`, `S`, `I`, `K`, which do not fit in WozMon's own space). It uses about 1.4 KB of this, the rest is empty (filled with $00) and free for more BIOS |
 | $CC00-$DBFF | 4 KB | **Krusader**: editor, assembler, disassembler and debugger. Entry point at $CC00 (monitor command `K`) |
 | $DC00-$FEFF | about 9 KB | **MS BASIC**. Entry points at $DC00 (cold start) and $DC03 (warm start). A little free space at the end |
@@ -110,7 +111,9 @@ equate there too or the build fails.
 | $800F | `BIOS_SERIAL_HEX` | Transmit A as two ASCII hex digits              |
 | $8012 | `BIOS_OUT_CRLF`   | Transmit CR + LF                                |
 | $8015 | `BIOS_SERIAL_POLL` | Receive a byte, no echo (carry clear = byte in A, set = none) |
-| $8018 | `BIOS_BASIC_COLD` | Cold start MS BASIC (new program, memory cleared) |
+| $8018 | `BIOS_SD_INIT` | | `BIOS_SD_TYPE` (`SD_MMC`, `SD_SDSC` or `SD_SDHC`, `SD_ERR` if it failed) | | clear = card ready, set = failed | 8 | Needs the SPI VIA (see [SD card](#sd-card)). A, X, Y and `PTR_TX` change. Takes the 80 clocks the card needs to wake up and then a few commands, ACMD41 can take a second. |
+| `BIOS_SD_READ_BLOCK` | `BIOS_SD_LBA` (4 bytes) = the block, `BIOS_SD_BUF` (2 bytes) = where to put the 512 bytes | the block in memory, `BIOS_SD_BUF` advanced by 512 | | clear = OK, set = error with the code in A | 12 | Run `BIOS_SD_INIT` first. A, X, Y and `PTR_TX` change. About 0.11 s for the 512 bytes. See [SD card](#sd-card) for the error codes. |
+| `BIOS_BASIC_COLD` | Cold start MS BASIC (new program, memory cleared) |
 | $801B | `BIOS_BASIC_WARM` | Warm start MS BASIC (keeps the program and variables) |
 | $801E | `BIOS_LOAD`       | Reserved for the SD card LOAD (stub for now, just `RTS`, do not call) |
 | $8021 | `BIOS_SAVE`       | Reserved for the SD card SAVE (stub for now, just `RTS`, do not call) |
@@ -129,6 +132,8 @@ equate there too or the build fails.
 | $8048 | `BIOS_VERSION` | The BIOS version: A = major, X = minor, Y = patch |
 | $804B | `BIOS_DELAY_MS` | Wait A milliseconds (0-255). A, X, Y and the flags are kept |
 | $804E | `BIOS_REG_SAVE` | Save A, X, Y, the flags and the stack pointer in zero page. All of them are kept |
+| $8051 | `BIOS_SD_INIT` | Initialize the SD card (SPI mode) and set `BIOS_SD_TYPE`. Carry clear = ready, set = failed |
+| $8054 | `BIOS_SD_READ_BLOCK` | Read the 512 byte block `BIOS_SD_LBA` into the buffer at `BIOS_SD_BUF`. Carry clear = OK, set = error, A = the code |
 
 ```asm
 .include "bios_jumptable.inc"
@@ -192,7 +197,7 @@ defined. In this BIOS:
 | `BIOS_VIA_SET_DDR` | X = VIA index, Y = port (0 = A, 1 = B), A = direction bits (1 = output) | | A, X, Y | clear = done. Set = failed: no such VIA, VIA not found, or port not 0 or 1 | 5 | A failed call does nothing. |
 | `BIOS_VIA_READ` | X = VIA index, Y = port | A = the value | X, Y | the same | 5 | |
 | `BIOS_VIA_WRITE` | X = VIA index, Y = port, A = the value | | A, X, Y | the same | 5 | |
-| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.20.0 is A=0, X=20, Y=0. |
+| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 0.21.0 is A=0, X=21, Y=0. |
 | `BIOS_DELAY_MS` | A = milliseconds, 0 to 255 (0 returns at once) | | A, X, Y and **all the flags** | | 4 | Counts cycles at 1.8432 MHz: N ms take 1844 * N + 43 cycles, never shorter than asked. The 10 ms timer tick makes it about 0.35% longer. For more than 255 ms call it again. |
 | `BIOS_REG_SAVE` | | `BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_P` (the flags without the B flag) and `BIOS_REG_SP` (the stack pointer the caller has after the call) in zero page | A, X, Y and **all the flags** | | 1 | Shares the bytes of the Intel HEX scratch: a load or a save destroys what it saved. |
 | `BIOS_BASIC_COLD` | | | | | | Does not return. MS BASIC cold start (new program, memory cleared). Sets `BASIC_STARTED`. |
@@ -333,6 +338,65 @@ Only VIA1 exists for now, so index 1 and up fail.
         lda #$A5
         jsr BIOS_VIA_WRITE
 ```
+
+## SD card
+
+The SD card is driven by the BIOS (`sd_card.s`) through SPI, bit-banged on a VIA port in SPI mode 0. How the bus works and its timing are in [SPI Communication.md](SPI%20Communication.md).
+
+### Which VIA
+
+The VIA and the port are chosen in `defines_simple6502.s`, so the SD card can be moved to another I/O slot or to port B:
+
+```asm
+SPI_VIA_BASE  = IO_3    ; the VIA, one of the IO_x slots (IO_3 is VIA1)
+SPI_ON_PORT_A = 1       ; 1 = port A, 0 = port B
+```
+
+The pins inside the port are fixed by the code, because the timing and the `BIT`/V flag read depend on them: bit 0 SCLK, bit 1 ~CS1, bit 6 MISO, bit 7 MOSI. SCLK and MOSI should have pull-ups so
+they do not float before `BIOS_SD_INIT` runs. If the port is on the VIA that runs the TOCKS clock (VIA1) nothing changes for the clock, the SD routines only touch the port and its DDR. On port B,
+bit 7 of the ACR must be 0 (the BIOS sets the ACR to $40 for the timer). The SD routines own the whole port while the card is used: `BIOS_VIA_WRITE` or `BIOS_VIA_SET_DDR` on it would disturb the bus.
+The BIOS does not know a VIA other than VIA1 yet (`BIOS_VIA_*` and the machine configuration byte), so a second VIA is only used by these routines.
+
+### Using it
+
+The arguments are zero page variables (addresses in [ZEROPAGE_MAP.md](ZEROPAGE_MAP.md)), set them before every call, the BIOS changes them:
+
+```asm
+        jsr BIOS_SD_INIT        ; once, after power on or when the card is changed
+        bcs no_card
+        lda BIOS_SD_TYPE        ; SD_MMC, SD_SDSC or SD_SDHC
+        lda #1                  ; block 1, a 32 bit number, low byte first
+        sta BIOS_SD_LBA
+        stz BIOS_SD_LBA+1
+        stz BIOS_SD_LBA+2
+        stz BIOS_SD_LBA+3
+        stz BIOS_SD_BUF         ; read it to $0300
+        lda #$03
+        sta BIOS_SD_BUF+1
+        jsr BIOS_SD_READ_BLOCK
+        bcs error               ; A = the code
+```
+
+- `BIOS_SD_INIT` is not called at reset: it needs a card and takes a while. It sets `BIOS_SD_TYPE`, and `SD_ERR` if it failed.
+- SDHC and SDXC cards are block addressed, the block number goes to the card as it is. SDSC and MMC cards are byte addressed, the BIOS sends block * 512. The card must be 2 GB or less, so the block number
+  has to be below 2^23, otherwise the routine returns `SD_E_RANGE`.
+- `BIOS_SD_BUF` is advanced by 512 after a good read, so reading the next block at once fills the next 512 bytes. `BIOS_SD_LBA` is not changed.
+- The 6 bytes of the CMD17 command are built on the stack and removed before the routine returns.
+- Only reading is there for now. Writing a block will be added to the same file.
+
+### Error codes
+
+`BIOS_SD_READ_BLOCK` returns carry set and one of these in A (the `SD_E_*` ones are in `bios_jumptable.inc`):
+
+| A | Meaning |
+|---|---|
+| $01-$0F | A data error token from the card: bit 0 error, bit 1 card controller error, bit 2 card ECC failed, bit 3 out of range |
+| $81-$FC | The R1 response of CMD17 was not $00. Bit 7 is set to tell it from a data token, the rest are the R1 bits ($84 illegal command, $A0 address error, $C0 parameter error) |
+| `SD_E_RANGE` $FD | SDSC or MMC card and the block number is too big for a byte address |
+| `SD_E_NOT_INIT` $FE | The card was not initialized (`BIOS_SD_TYPE` is `SD_ERR`) |
+| `SD_E_TIMEOUT` $FF | The card did not answer in time |
+
+`userprog/sd_test.s` is a test that shows the stages and the result on the Port B LEDs.
 
 ## Monitor (WozMon)
 

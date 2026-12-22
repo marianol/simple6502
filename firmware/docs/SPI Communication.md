@@ -216,11 +216,11 @@ OCR byte 4 (bits 15..8): bit 15 is 2.7V to 2.8V (`$80`), bits 14..8 are reserved
 - Byte 4: voltage accepted in bits 11..8: `$01` = 2.7V to 3.6V, `$02` = reserved for low voltage, `$04` and `$08` reserved.
 - Byte 5: echo of the check pattern sent in the command (`$AA`).
 
-`SD_init` reads the 4 bytes after R1 and checks that byte 4 is `$01` and byte 5 is `$AA`.
+`sd_init` reads the 4 bytes after R1 and checks that byte 4 is `$01` and byte 5 is `$AA`.
 
 ## Bit-banged SPI on VIA1 (how it works)
 
-The SPI master is bit-banged on VIA1 port A (`$7F21`), SPI mode 0. Reference: <https://wilsonminesco.com/6502primer/potpourri.html#BITBANG_SPI>
+The SPI master is bit-banged on one VIA port, SPI mode 0, in the BIOS (`sd_card.s`). The VIA and the port are chosen in `defines_simple6502.s` (`SPI_VIA_BASE`, `SPI_ON_PORT_A`), the default is VIA1 port A (`$7F21`). Reference: <https://wilsonminesco.com/6502primer/potpourri.html#BITBANG_SPI>
 
 | Pin | Signal |
 |---|---|
@@ -241,19 +241,19 @@ Design choices that make the loop short:
 
 In mode 0 the master changes MOSI while SCLK is low, the card samples MOSI on the rising edge, and the master samples MISO on the rising edge too.
 
-`SPI_transfer` uses A as the shift register in both directions. On each pass `ROL A` shifts the next bit to send out of the MSB into Carry, and the MISO bit read on the previous pass comes in at the LSB. One more `ROL A` after the 8 passes brings in the last bit, so the Carry on entry does not matter. `PLY` and `PLX` change N and Z, so the routine ends with `ORA #$00` to set N and Z from the received byte, as `LDA` would. Callers can then use `BPL` or `BEQ` right after a call. (Without it, the R1 poll in `SD_send_cmd` accepted `$FF` as a response.)
+`spi_transfer` uses A as the shift register in both directions. On each pass `ROL A` shifts the next bit to send out of the MSB into Carry, and the MISO bit read on the previous pass comes in at the LSB. One more `ROL A` after the 8 passes brings in the last bit, so the Carry on entry does not matter. `PLY` and `PLX` change N and Z, so the routine ends with `ORA #$00` to set N and Z from the received byte, as `LDA` would. Callers can then use `BPL` or `BEQ` right after a call. (Without it, the R1 poll in `sd_send_cmd` accepted `$FF` as a response.)
 
 ### Timing
 
-Cycle counts are for the W65C02S at 1.8432 MHz, so one cycle is 542.5 ns. The per-line counts are in the comments of `SPI_transfer`.
+Cycle counts are for the W65C02S at 1.8432 MHz, so one cycle is 542.5 ns. The per-line counts are in the comments of `spi_transfer`.
 
 - One bit takes 37 to 41 cycles depending on the data (the MOSI and MISO bit values change which branches are taken), without delays.
-- `SPI_transfer` has 4 `NOP`s per bit (to let MOSI and MISO settle), 8 cycles more: 45 to 49 cycles per bit, so SCLK is about 37.6 to 41 kHz.
+- `spi_transfer` has 4 `NOP`s per bit (to let MOSI and MISO settle), 8 cycles more: 45 to 49 cycles per bit, so SCLK is about 37.6 to 41 kHz.
 - A whole call is about 385 to 417 cycles with the `ORA` (about 209 to 226 us), plus 6 cycles for the `JSR`.
 - These counts come from adding up the instruction cycles. They have not been measured on a scope.
 
-`SD_idle_clocks` toggles SCLK with `INC`/`DEC` (6 cycles each), 2 `NOP`s, `DEX` (2) and a taken `BNE` (3): 21 cycles per pulse, about 88 kHz. The SD card needs SCLK of 400 kHz or less during initialization, so both are well inside the limit.
+`sd_idle_clocks` toggles SCLK with `INC`/`DEC` (6 cycles each), 2 `NOP`s, `DEX` (2) and a taken `BNE` (3): 21 cycles per pulse, about 88 kHz. The SD card needs SCLK of 400 kHz or less during initialization, so both are well inside the limit.
 
 ### Testing against an Arduino slave
 
-An Arduino Uno used as an SPI slave needs ~CS toggled after every byte. That forces its SPI hardware bit counter back to 0, so a single glitch cannot corrupt the rest of the stream. A stress test that sent bytes `$00` to `$FF` this way (CS low, transfer, CS high, 100 ms delay, store the received byte) was used for timing and stress testing. It was removed from `userprg.s`.
+An Arduino Uno used as an SPI slave needs ~CS toggled after every byte. That forces its SPI hardware bit counter back to 0, so a single glitch cannot corrupt the rest of the stream. A stress test that sent bytes `$00` to `$FF` this way (CS low, transfer, CS high, 100 ms delay, store the received byte) was used for timing and stress testing. It was removed from the code when the SPI routines moved into the BIOS.
