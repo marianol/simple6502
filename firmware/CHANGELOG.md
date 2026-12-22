@@ -5,12 +5,19 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.21.0]
 ### Added
-- `SD_BUF` ($3A-$3B) and `SD_LBA` ($3C-$3F), the zero page arguments of the SD block routines that are coming. `BIOS_SD_BUF` and `BIOS_SD_LBA` are in `bios_jumptable.inc`.
+- The SD card driver, `sd_card.s`, included at the end of the `BIOS` segment (the code before it keeps its addresses). SPI is bit-banged on a VIA port, SPI mode 0.
+- `BIOS_SD_INIT` ($8051, slot 27): initializes the card into SPI mode and sets `BIOS_SD_TYPE` (`SD_MMC`, `SD_SDSC`, `SD_SDHC`). Carry clear = ready, set = failed.
+- `BIOS_SD_READ_BLOCK` ($8054, slot 28): reads the 512 byte block `BIOS_SD_LBA` (4 bytes) into `BIOS_SD_BUF` (2 bytes), which advances by 512. SDHC and SDXC cards get the block number,
+  SDSC and MMC cards get the byte address (block * 512, so the block must be below 2^23). The CMD17 command is built on the stack and removed from it again. Carry clear = OK,
+  set = error and A has the code: the data error token ($01-$0F), the R1 of CMD17 with bit 7 set, `SD_E_RANGE` ($FD), `SD_E_NOT_INIT` ($FE) or `SD_E_TIMEOUT` ($FF).
+- `SPI_VIA_BASE` and `SPI_ON_PORT_A` in `defines_simple6502.s` choose the VIA (an `IO_x` slot, IO_3 is the default) and the port the SPI bus is on.
+- `SD_BUF` ($3A-$3B) and `SD_LBA` ($3C-$3F), the zero page arguments of the SD block routines. `BIOS_SD_BUF` and `BIOS_SD_LBA` are in `bios_jumptable.inc`.
 ### Changed
 - `SD_TYPE` moved from $EE to $39, so all the SD variables are together in $39-$3F, and the top of the zero page ($EE-$FF) is free. `BIOS_SD_TYPE` has the new address:
   a program built with an older `bios_jumptable.inc` has to be assembled again. Krusader has asserts that keep its variables off $39-$3B.
+- The SPI and SD routines moved from `userprog/userprg.s` into the BIOS. The SD test is `userprog/sd_test.s` and calls the jump table.
 ## [0.20.0]
 ### Added
 - `BIOS_REG_SAVE` ($804E, slot 26): saves A, X, Y, the flags and the stack pointer in zero page (`BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_SP`, `BIOS_REG_P`) and keeps
