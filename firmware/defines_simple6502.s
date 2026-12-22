@@ -112,8 +112,20 @@ SPI_MOSI_LO = %00000000 ; MOSI low with CS and CLK low
 SPI_CS1_DIS = %00000010 ; disable ~CS1 Set high, CLK, MOSI & MISO low
 SPI_CS1_EN  = %00000000 ; enable ~CS1 Set Low CLK, MOSI & MISO low
 
-SPI_PORT    = VIA1_PORTA
-SPI_DDR     = VIA1_DDRA 
+; The VIA that runs the SPI bus (the SD card). Change these two lines to use another VIA or the other port. SPI_VIA_BASE is the
+; base address of the VIA (one of the IO_x slots above, IO_3 is VIA1), SPI_ON_PORT_A is 1 for port A or 0 for port B.
+; The pins inside the port are fixed by the code (the timing and the BIT/V-flag read depend on them), see sd_card.s:
+; bit 0 SCLK, bit 1 ~CS1, bit 6 MISO, bit 7 MOSI. If it is the VIA of the TOCKS clock (VIA1, Timer 1) that is fine,
+; the SD routines only touch the port and its DDR. If it is port B, ACR bit 7 (PB7 as the Timer 1 output) must be 0.
+SPI_VIA_BASE  = IO_3
+SPI_ON_PORT_A = 1
+.if SPI_ON_PORT_A
+SPI_PORT    = SPI_VIA_BASE + 1  ; ORA/IRA, port A
+SPI_DDR     = SPI_VIA_BASE + 3  ; DDRA
+.else
+SPI_PORT    = SPI_VIA_BASE      ; ORB/IRB, port B
+SPI_DDR     = SPI_VIA_BASE + 2  ; DDRB
+.endif
 
 ; The SD card type values (SD_ERR, SD_MMC, SD_SDSC, SD_SDHC) and the SD_TYPE address are in bios_jumptable.inc
 
