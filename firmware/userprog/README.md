@@ -22,7 +22,9 @@ To run it on the board or in the emulator:
 
 ## Files
 
-- `userprg.s`: the scratchpad program (VIA test, bit-banged SPI, SD card init).
+- `userprg.s`: the empty scratchpad program.
+- `sd_test.s`: tests the BIOS SD routines (`BIOS_SD_INIT`, `BIOS_SD_READ_BLOCK`) and shows the stages and the result on the Port B LEDs. Build it with `./make_usr.sh sd_test.s`.
+- `SPI_init_working.s`: a copy of the first working SD init, from before the SPI and SD code moved into the BIOS. It is not built.
 - `simple6502_RAM-Only.cfg`: linker config. The program goes in the `USR_PROGRAM`
   segment, which starts at the `RAM` region of the cfg ($1000 now. WozMon's input buffer is at $0200).
 - `SPI_prg.txt`: notes from an SPI test session (marked v0.6.1): a hex dump of the

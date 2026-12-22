@@ -12,8 +12,8 @@ This is a BIOS for the simple6502 SBC.
 - [x] BASIC: MS Basic from 1976 to be period correct. As a bonus I will have Woz and Gates code in the same ROM. The source is in [basic/](basic/README.md) and builds into the ROM at $DC00. The jump table has its cold and warm start entries, from WozMon type `I` (or `8018 R`) to start it, and `MONITOR` in BASIC comes back to WozMon. 
 - [x] BASIC `LOAD` and `SAVE` over serial, as Intel HEX (`SAVE`, then paste the file after `LOAD`).
 - [ ] BASIC `LOAD` and `SAVE` to the SD card, with file names (`BIOS_LOAD` and `BIOS_SAVE` are reserved, they are stubs).
-- [ ] SPI Interface with VIA (in IO Card)
-- [ ] SD Card using SPI
+- [x] SPI Interface with a VIA (bit-banged, the VIA is chosen in `defines_simple6502.s`)
+- [x] SD Card using SPI: `BIOS_SD_INIT` and `BIOS_SD_READ_BLOCK` (writing a block and a file system are still to do)
 - [x] VIA helper routines to interface with a 6522 for I/O
 - [x] Assembler/disassembler/debugger: Krusader, in the ROM ([krusader/](krusader/README.md)). From WozMon type `K`.
 - [ ] A DOS/CPM like interface to interact with SD card and run utilities in ROM
