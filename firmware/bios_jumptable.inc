@@ -58,6 +58,8 @@ BIOS_REG_SAVE       = BIOS_JUMPTABLE + 26*3 ; $804E save A, X, Y, the flags and 
 
 
 
+BIOS_SD_INIT        = BIOS_JUMPTABLE + 27*3 ; $8051 initialize the SD card (SPI mode) and set BIOS_SD_TYPE. Carry clear = card ready, set = failed (BIOS_SD_TYPE = SD_ERR). A, X, Y not preserved
+BIOS_SD_READ_BLOCK  = BIOS_JUMPTABLE + 28*3 ; $8054 read the 512 byte block BIOS_SD_LBA into the buffer at BIOS_SD_BUF (BIOS_SD_BUF advances by 512). Carry clear = OK, set = error, A = SD_E_* or the card's code (see sd_card.s). A, X, Y not preserved
 ; Machine configuration byte, in zero page. One bit per peripheral: the BIOS sets it when it has
 ; found and initialized the peripheral. 
 BIOS_MACHINE_CONFIG = $EA
@@ -71,6 +73,11 @@ SD_ERR              = $00               ; no card, or the initialization failed
 SD_MMC              = $01               ; MMC card
 SD_SDSC             = $02               ; SD card up to 2 GB, byte addressed
 SD_SDHC             = $03               ; SDHC and SDXC card, block addressed
+; Error codes of the SD routines (carry set, code in A). The codes below $FD come from the card: $01-$0F is a data error token, $81-$FC is the R1 of the
+; command with bit 7 set.
+SD_E_RANGE          = $FD               ; BIOS_SD_READ_BLOCK: byte addressed card (SDSC, MMC) and the block number is too big (it must be below 2^23)
+SD_E_NOT_INIT       = $FE               ; BIOS_SD_READ_BLOCK: the card was not initialized (BIOS_SD_TYPE is SD_ERR)
+SD_E_TIMEOUT        = $FF               ; the card did not answer in time
 ; The range of BIOS_IHEX_SAVE, in zero page, 2 bytes each (low byte first). Set both before the call, the routine does not take registers. BIOS_IHEX_ADDR
 ; advances as the records go out. BIOS_IHEX_END comes first and BIOS_IHEX_ADDR follows it, so a caller that has its range in two adjacent pairs can
 ; copy it in one loop. WozMon uses these bytes as its own pointers, so its S command copies nothing.
