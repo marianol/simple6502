@@ -56,7 +56,7 @@ ACIA_RDRF       = %00000001    ; bitmask for RDRF
 ACIA_RESET      = %00000011    ; 6850 reset
 
 ; 6522 VIA 
-; The VIA is not onboard in Rev 1.6 PCB 
+; The VIA is not on the board in Rev 1.6 PCB 
 ; but reserving this I/O for the main VIA
 ;
 ; VIA Interrupt Flag Register (IFR) Reference
@@ -112,7 +112,8 @@ SPI_MOSI_LO = %00000000 ; MOSI low with CS and CLK low
 SPI_CS1_DIS = %00000010 ; disable ~CS1 Set high, CLK, MOSI & MISO low
 SPI_CS1_EN  = %00000000 ; enable ~CS1 Set Low CLK, MOSI & MISO low
 
-; The VIA that runs the SPI bus (the SD card). Change these two lines to use another VIA or the other port. SPI_VIA_BASE is the
+; The VIA that runs the SPI bus (where the SD card is). 
+; Change these two lines to use another VIA or the other port. SPI_VIA_BASE is the
 ; base address of the VIA (one of the IO_x slots above, IO_3 is VIA1), SPI_ON_PORT_A is 1 for port A or 0 for port B.
 ; The pins inside the port are fixed by the code (the timing and the BIT/V-flag read depend on them), see sd_card.s:
 ; bit 0 SCLK, bit 1 ~CS1, bit 6 MISO, bit 7 MOSI. If it is the VIA of the TOCKS clock (VIA1, Timer 1) that is fine,
@@ -127,7 +128,8 @@ SPI_PORT    = SPI_VIA_BASE      ; ORB/IRB, port B
 SPI_DDR     = SPI_VIA_BASE + 2  ; DDRB
 .endif
 
-; The SD card type values (SD_ERR, SD_MMC, SD_SDSC, SD_SDHC) and the SD_TYPE address are in bios_jumptable.inc
+; The SD card type values (SD_ERR, SD_MMC, SD_SDSC, SD_SDHC) and the SD_TYPE address 
+; live in bios_jumptable.inc
 
 ; ### Useful Constants ###
 ; ASCII 

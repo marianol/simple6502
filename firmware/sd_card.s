@@ -1,16 +1,17 @@
 ; simple6502 SD card driver: SPI bit-banged on a VIA, and the SD card routines on top of it.
-; Written by Mariano Luna, 2024
+; Written by Mariano Luna, 2026
 ; License: BSD-3-Clause
 ; https://opensource.org/license/bsd-3-clause
 ;
-; Included by BIOS.s at the end of the BIOS segment, so it adds nothing before it to move. The public routines are in the jump table:
+; Included by BIOS.s at the end of the BIOS segment. The public routines are in the jump table:
 ;   BIOS_SD_INIT        sd_init
 ;   BIOS_SD_READ_BLOCK  sd_read_block
 ; Everything else here (spi_*, sd_send_cmd, sd_idle_clocks, sd_read_data_512) is internal and can change.
-; Writing a block (CMD24) will be added here too.
+; Writing a block (CMD24) not yet implemented.
 ;
 ; SPI mode 0 on one VIA port. Which VIA and which port is chosen in defines_simple6502.s (SPI_VIA_BASE, SPI_ON_PORT_A, the
-; default is VIA1 port A). The pins inside the port are fixed:
+; default is VIA1 port A). 
+; The pinout inside the port is fixed:
 ;   bit 0 SCLK, bit 1 ~CS1, bit 6 MISO (input), bit 7 MOSI
 ; SCLK and MOSI should have a pull-up so they do not float before spi_setup runs.
 ; How it works and the timing: docs/SPI Communication.md
@@ -41,13 +42,13 @@ spi_setup:
 ; Return: A = received byte, N and Z set from A
 ; Preserves: X, Y
 spi_read_byte:
-  lda #$FF            ; Dummy byte
+  lda #$FF            ; Dummy byte to transmit
   ; Falls through into spi_transfer
 
 ; spi_transfer:
-; Sends the byte in A and returns the received byte in A (SPI mode 0, MSB first).
-; The caller must assert ~CS first.
-; Return: A = received byte, N and Z set from A (like LDA) so the caller can test it
+; Full Duplex, sends the byte in A and returns the received byte in A (SPI mode 0, MSB first).
+; The caller must assert ~CS first << Is this still true?
+; Return: A = received byte, N and Z set from A so the caller can test it
 ;         with BPL, BMI, BEQ or BNE. Carry is undefined.
 ; Preserves: X, Y
 ; Timing (about 45 to 49 cycles per bit): docs/SPI Communication.md
@@ -89,7 +90,7 @@ spi_transfer:
     ply                   ; 4 cycles
     plx                   ; 4 cycles | PLY and PLX change N and Z, so set them from A below
     ora #$00              ; 2 cycles | N and Z from the received byte
-    rts                   ; 6 cycles
+    rts                   ; 6 cycles | spi_transfer
 
 
 ; spi_cs1_enable:
@@ -129,7 +130,7 @@ sd_init:
   jsr spi_setup
 
   lda #SD_ERR
-  sta SD_TYPE
+  sta SD_TYPE               ; initialize SD_TYPE as Error
 
   ; 1. Power-on sync: CS=1, MOSI=1 for 80 clock pulses (>= 74 required)
   ldx #80
@@ -153,10 +154,10 @@ sd_init:
   ; Read remaining 4 bytes of R7 response (expecting $00, $00, $01, $AA)
   jsr spi_read_byte       ; Byte 1 (discard)
   jsr spi_read_byte       ; Byte 2 (discard)
-  jsr spi_read_byte       ; Byte 3 (voltage accepted)
+  jsr spi_read_byte       ; Byte 3 ($01 voltage accepted)
   cmp #$01
   bne @fail
-  jsr spi_read_byte       ; Byte 4 (echo pattern)
+  jsr spi_read_byte       ; Byte 4 ( $AA echo pattern)
   cmp #$AA
   bne @fail
 
@@ -209,14 +210,13 @@ sd_init:
   jmp @done
 
 @fail_pop:
-  plx
+  plx                     ; Drop the saved loop counter and fall though
 @fail:
   jsr spi_cs1_disable
   ldx #8                  ; 8 trailing clocks with CS=1
   jsr sd_idle_clocks
   sec                     ; Set carry = Error
   rts
-
 
   ; 6. Legacy SDv1 / MMC Initialization (when CMD8 is rejected)
 @legacy_init:
@@ -373,7 +373,7 @@ sd_read_block:
   bne @range
   lda SD_LBA_2
   bmi @range
-  ; Build the command on the stack, last byte first, so that byte 0 ends up at the lowest address
+  ; Build the command (CMD17) on the stack, last byte first, so that byte 0 ends up at the lowest address
   lda #$FF
   pha                     ; byte 5: CRC, not checked in SPI mode
   lda #$00
@@ -404,6 +404,7 @@ sd_read_block:
 @command:
   lda #($40 | 17)         ; byte 0: CMD17 READ_SINGLE_BLOCK
   pha
+  ; CMD17 is now in the stack, set X and A for sd_send_cmd
   tsx
   inx                     ; X = the low byte of the address of byte 0, in page 1
   txa
@@ -411,6 +412,7 @@ sd_read_block:
   jsr spi_cs1_enable
   jsr sd_send_cmd         ; A = R1
   tay                     ; keep R1 while the command comes off the stack
+  ; pull CMD17 from the stack and discard > review this later for a faster routine
   pla
   pla
   pla

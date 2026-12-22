@@ -1,7 +1,15 @@
-; simple6502 BIOS ROM 
+; simple6502 BIOS ROM: Core BIOS routines and POST
 ; Written by Mariano Luna, 2024
 ; License: BSD-3-Clause
 ; https://opensource.org/license/bsd-3-clause
+;
+; This file contains the main BIOS routines and includes drivers
+; The rom starts @ $8000 and is 32Kb at the top it has the jumptable for the BIOS routines
+; which external programs that run on the simple6502 can call with JSR.
+; This file also defines the RESET Vectors and at compile time it links built in
+; programs like MS BASIC, WozMon and Krusader.
+;
+; 
 
 .setcpu "65C02"                 ; That's what we got
 .debuginfo +
