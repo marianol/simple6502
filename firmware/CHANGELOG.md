@@ -5,6 +5,11 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0]
+### Changed
+- The first stable version: the BIOS is no longer 0.x. There is no code change from 0.21.0, only the version number (`BIOS_VERSION` returns A=1, X=0, Y=0).
+  The jump table (slots 0 to 28, `bios_jumptable.inc`) is the public ABI. Its contract is the one in `bios_header.s`: the entries are append-only, a slot is never moved, reordered or removed.
+  The zero page variables the BIOS publishes in `bios_jumptable.inc` have the addresses in `docs/ZEROPAGE_MAP.md`.
 ## [0.21.0]
 ### Added
 - The SD card driver, `sd_card.s`, included at the end of the `BIOS` segment (the code before it keeps its addresses). SPI is bit-banged on a VIA port, SPI mode 0.

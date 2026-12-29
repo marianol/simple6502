@@ -14,8 +14,8 @@
 .setcpu "65C02"                 ; That's what we got
 .debuginfo +
 
-VERSION_MAJOR = 0               ; The version number. BIOS_VERSION returns these three numbers
-VERSION_MINOR = 21
+VERSION_MAJOR = 1               ; The version number. BIOS_VERSION returns these three numbers
+VERSION_MINOR = 0
 VERSION_PATCH = 0
 .define VERSION .sprintf("%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)   ; and the banner has the text
 
@@ -692,7 +692,7 @@ discard_input:
   bra @wait
 
 ; bios_version: BIOS_VERSION
-; Returns the version of the BIOS: A = major, X = minor, Y = patch (0.21.0 is A=0, X=21, Y=0).
+; Returns the version of the BIOS: A = major, X = minor, Y = patch (1.0.0 is A=1, X=0, Y=0).
 bios_version:
   lda #VERSION_MAJOR
   ldx #VERSION_MINOR

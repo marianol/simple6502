@@ -39,7 +39,7 @@ I made the PCBs for Revision 1.6 on PCBWay.
 **Revision 1.6:**
 
 - PCB built and tested.
-- BIOS 0.13.0 working on Rev 1.6, tested on the board. Serial (ACIA) routines and line input, WozMon with a `\` prompt, Intel HEX load/save, MS BASIC, VIA port routines and a public jump table. See [firmware/](firmware/README.md).
+- BIOS 1.0.0 working on Rev 1.6, tested on the board. Serial (ACIA) routines and line input, WozMon with a `\` prompt, Intel HEX load/save, MS BASIC, Krusader, VIA port routines, SD card init and block read over SPI, and a public jump table. See [firmware/](firmware/README.md).
 
 ## Memory Map
 
