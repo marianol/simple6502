@@ -58,7 +58,7 @@ BIOS_REG_SAVE       = BIOS_JUMPTABLE + 26*3 ; $804E save A, X, Y, the flags and 
 
 
 
-BIOS_SD_INIT        = BIOS_JUMPTABLE + 27*3 ; $8051 initialize the SD card (SPI mode) and set BIOS_SD_TYPE. Carry clear = card ready, set = failed (BIOS_SD_TYPE = SD_ERR). A, X, Y not preserved
+BIOS_SD_INIT        = BIOS_JUMPTABLE + 27*3 ; $8051 initialize the SD card (SPI mode) and set BIOS_SD_TYPE. Carry clear = card ready, set = failed (BIOS_SD_TYPE = SD_ERR, A = SD_E_INIT_* the step that failed). A, X, Y not preserved
 BIOS_SD_READ_BLOCK  = BIOS_JUMPTABLE + 28*3 ; $8054 read the 512 byte block BIOS_SD_LBA into the buffer at BIOS_SD_BUF (BIOS_SD_BUF advances by 512). Carry clear = OK, set = error, A = SD_E_* or the card's code (see sd_card.s). A, X, Y not preserved
 ; Machine configuration byte, in zero page. One bit per peripheral: the BIOS sets it when it has
 ; found and initialized the peripheral. 
@@ -75,6 +75,13 @@ SD_SDSC             = $02               ; SD card up to 2 GB, byte addressed
 SD_SDHC             = $03               ; SDHC and SDXC card, block addressed
 ; Error codes of the SD routines (carry set, code in A). The codes below $FD come from the card: $01-$0F is a data error token, $81-$FC is the R1 of the
 ; command with bit 7 set.
+; The step that failed in BIOS_SD_INIT (carry set, in A). These are only for BIOS_SD_INIT, they are not codes of the card.
+SD_E_INIT_CMD0      = $01               ; CMD0 did not get $01 after all the tries: no card, or it does not answer
+SD_E_INIT_CMD8      = $02               ; CMD8 was answered but the voltage or the echo pattern is wrong
+SD_E_INIT_ACMD41    = $03               ; CMD55 was refused, or the card did not become ready in time (ACMD41)
+SD_E_INIT_OCR       = $04               ; CMD58 (read the OCR) failed
+SD_E_INIT_BLKLEN    = $05               ; CMD16 (block size 512) failed
+SD_E_INIT_MMC       = $06               ; an MMC card did not become ready in time (CMD1)
 SD_E_RANGE          = $FD               ; BIOS_SD_READ_BLOCK: byte addressed card (SDSC, MMC) and the block number is too big (it must be below 2^23)
 SD_E_NOT_INIT       = $FE               ; BIOS_SD_READ_BLOCK: the card was not initialized (BIOS_SD_TYPE is SD_ERR)
 SD_E_TIMEOUT        = $FF               ; the card did not answer in time

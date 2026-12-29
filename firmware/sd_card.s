@@ -121,9 +121,18 @@ spi_cs1_disable:
 ; SD_SDHC = $03
 ; It calls spi_setup itself, so the SPI pins do not need any setup before.
 ;
-; Uses: spi_setup, spi_transfer, spi_cs1_enable, spi_cs1_disable, PTR_TX, SD_TYPE
+; CMD0 is tried up to SD_CMD0_TRIES times, with the 80 idle clocks before each try and a short wait after a failed one:
+; a card that has just been powered up may not answer the first one.
+;
+; Uses: spi_setup, spi_transfer, spi_cs1_enable, spi_cs1_disable, delay_ms, PTR_TX, SD_TYPE
 ; Exit: Carry Clear (CLC) = Success (SD_TYPE populated)
-;       Carry Set   (SEC) = Failure (SD_TYPE = SD_ERR)
+;       Carry Set   (SEC) = Failure (SD_TYPE = SD_ERR), A = the step that failed (SD_E_INIT_* in bios_jumptable.inc):
+;         SD_E_INIT_CMD0 ($01)    CMD0 did not get $01 after all the tries: no card, or it does not answer
+;         SD_E_INIT_CMD8 ($02)    CMD8 was answered but the voltage or the echo pattern is wrong
+;         SD_E_INIT_ACMD41 ($03)  CMD55 was refused, or the card did not become ready in time (ACMD41)
+;         SD_E_INIT_OCR ($04)     CMD58 (read the OCR) failed
+;         SD_E_INIT_BLKLEN ($05)  CMD16 (block size 512) failed
+;         SD_E_INIT_MMC ($06)     an MMC card did not become ready in time (CMD1)
 ; Clobbers: A, X, Y, PTR_TX
 sd_init:
   ; Configure the port directions (Outputs: CLK, CS, MOSI; Input: MISO)
@@ -132,17 +141,29 @@ sd_init:
   lda #SD_ERR
   sta SD_TYPE               ; initialize SD_TYPE as Error
 
-  ; 1. Power-on sync: CS=1, MOSI=1 for 80 clock pulses (>= 74 required)
-  ldx #80
+  ; 1. and 2. Power-on sync, then CMD0 (GO_IDLE_STATE) with CS low -> expect R1 = $01.
+  ; Up to SD_CMD0_TRIES tries (the count is on the stack, sd_send_cmd uses X and Y)
+  lda #SD_CMD0_TRIES
+@cmd0_try:
+  pha                       ; tries left
+  ldx #80                   ; CS=1, MOSI=1 for 80 clock pulses (>= 74 required)
   jsr sd_idle_clocks        ; send X clocks with CS High
-
-  ; 2. Send CMD0 (GO_IDLE_STATE) with CS low -> expect R1 = $01
   jsr spi_cs1_enable
   lda #<sd_cmd0
   ldx #>sd_cmd0
   jsr sd_send_cmd
   cmp #$01
-  bne @fail
+  beq @cmd0_ok
+  jsr spi_cs1_disable       ; give the card some time and try again
+  lda #SD_CMD0_WAIT_MS
+  jsr delay_ms
+  pla
+  dec a
+  bne @cmd0_try
+  lda #SD_E_INIT_CMD0
+  bne @fail                 ; always taken
+@cmd0_ok:
+  pla                       ; drop the tries left
 
   ; 3. Send CMD8 (SEND_IF_COND) to check for SDv2+
   lda #<sd_cmd8
@@ -156,10 +177,10 @@ sd_init:
   jsr spi_read_byte       ; Byte 2 (discard)
   jsr spi_read_byte       ; Byte 3 ($01 voltage accepted)
   cmp #$01
-  bne @fail
+  bne @fail_cmd8
   jsr spi_read_byte       ; Byte 4 ( $AA echo pattern)
   cmp #$AA
-  bne @fail
+  bne @fail_cmd8
 
   ; 4. SDv2+ Loop: Send CMD55 + ACMD41 until R1 = $00
   ldy #$FF                ; Outer timeout counter
@@ -183,7 +204,7 @@ sd_init:
   bne @sdv2_wait
   dey
   bne @sdv2_outer
-  beq @fail               ; Timed out
+  beq @fail_acmd41        ; Timed out
 
 @check_ocr_pop:
   plx                     ; Drop the saved loop counter
@@ -193,8 +214,7 @@ sd_init:
   lda #<sd_cmd58
   ldx #>sd_cmd58
   jsr sd_send_cmd
-  bne @fail               ; Expect R1 == $00
-
+  bne @fail_ocr           ; Expect R1 == $00
   jsr spi_read_byte       ; OCR Bits 31..24
   pha                     ; Save top OCR byte
   jsr spi_read_byte       ; OCR Bits 23..16 (discard)
@@ -211,10 +231,28 @@ sd_init:
 
 @fail_pop:
   plx                     ; Drop the saved loop counter and fall though
-@fail:
+@fail_acmd41:
+  lda #SD_E_INIT_ACMD41
+  bne @fail
+@fail_cmd8:
+  lda #SD_E_INIT_CMD8
+  bne @fail
+@fail_ocr:
+  lda #SD_E_INIT_OCR
+  bne @fail
+@fail_blklen:
+  lda #SD_E_INIT_BLKLEN
+  bne @fail
+@fail_mmc:
+  lda #SD_E_INIT_MMC
+@fail:                    ; A = the step that failed
+  pha
+  lda #SD_ERR             ; no card, even if the type was set before the failing step
+  sta SD_TYPE
   jsr spi_cs1_disable
   ldx #8                  ; 8 trailing clocks with CS=1
   jsr sd_idle_clocks
+  pla
   sec                     ; Set carry = Error
   rts
 
@@ -241,7 +279,7 @@ sd_init:
   bne @sdv1_wait
   dey
   bne @sdv1_outer
-  beq @fail
+  beq @fail_acmd41
 
 @try_mmc_pop:
   plx
@@ -261,7 +299,7 @@ sd_init:
   bne @mmc_wait
   dey
   bne @mmc_outer
-  beq @fail
+  beq @fail_mmc
 
 @is_mmc_pop:
   plx
@@ -281,8 +319,7 @@ sd_init:
   lda #<sd_cmdbsz
   ldx #>sd_cmdbsz
   jsr sd_send_cmd
-  bne @fail               ; Expect R1 == $00
-
+  bne @fail_blklen        ; Expect R1 == $00
 @done:
   jsr spi_cs1_disable
   ldx #8                  ; 8 trailing clocks with CS=1 so card releases MISO

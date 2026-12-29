@@ -128,6 +128,9 @@ SPI_PORT    = SPI_VIA_BASE      ; ORB/IRB, port B
 SPI_DDR     = SPI_VIA_BASE + 2  ; DDRB
 .endif
 
+; BIOS_SD_INIT sends CMD0 up to SD_CMD0_TRIES times, waiting SD_CMD0_WAIT_MS ms after each one that fails
+SD_CMD0_TRIES   = 10
+SD_CMD0_WAIT_MS = 10
 ; The SD card type values (SD_ERR, SD_MMC, SD_SDSC, SD_SDHC) and the SD_TYPE address 
 ; live in bios_jumptable.inc
 
