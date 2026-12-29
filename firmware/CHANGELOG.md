@@ -5,6 +5,15 @@ All notable changes to the simple6502 BIOS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1]
+### Changed
+- `BIOS_SD_INIT` sends CMD0 up to 10 times (`SD_CMD0_TRIES` in `defines_simple6502.s`), with the 80 idle clocks before each try and a 10 ms wait (`SD_CMD0_WAIT_MS`) after a failed one.
+  The first `BIOS_SD_INIT` after a cold boot failed once on the board and worked the next time: a card that has just been powered may not answer the first CMD0.
+- `BIOS_SD_INIT` returns the step that failed in A when carry is set (`SD_E_INIT_CMD0`, `SD_E_INIT_CMD8`, `SD_E_INIT_ACMD41`, `SD_E_INIT_OCR`, `SD_E_INIT_BLKLEN`, `SD_E_INIT_MMC`).
+  Before it returned only carry. Programs that only test carry are not affected.
+### Fixed
+- `BIOS_SD_INIT` left `BIOS_SD_TYPE` set to `SD_SDSC` or `SD_MMC` when CMD16 failed. It is `SD_ERR` on every failure now.
+- `userprog/sd_test.s` shows the step on the LEDs when the init fails (`%1111 cccc`).
 ## [1.0.0]
 ### Changed
 - The first stable version: the BIOS is no longer 0.x. There is no code change from 0.21.0, only the version number (`BIOS_VERSION` returns A=1, X=0, Y=0).

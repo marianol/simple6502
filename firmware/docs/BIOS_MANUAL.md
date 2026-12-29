@@ -111,7 +111,7 @@ equate there too or the build fails.
 | $800F | `BIOS_SERIAL_HEX` | Transmit A as two ASCII hex digits              |
 | $8012 | `BIOS_OUT_CRLF`   | Transmit CR + LF                                |
 | $8015 | `BIOS_SERIAL_POLL` | Receive a byte, no echo (carry clear = byte in A, set = none) |
-| $8018 | `BIOS_SD_INIT` | | `BIOS_SD_TYPE` (`SD_MMC`, `SD_SDSC` or `SD_SDHC`, `SD_ERR` if it failed) | | clear = card ready, set = failed | 8 | Needs the SPI VIA (see [SD card](#sd-card)). A, X, Y and `PTR_TX` change. Takes the 80 clocks the card needs to wake up and then a few commands, ACMD41 can take a second. |
+| $8018 | `BIOS_SD_INIT` | | `BIOS_SD_TYPE` (`SD_MMC`, `SD_SDSC` or `SD_SDHC`, `SD_ERR` if it failed). On failure A = the step that failed (`SD_E_INIT_*`) | | clear = card ready, set = failed | 8 | Needs the SPI VIA (see [SD card](#sd-card)). A, X, Y and `PTR_TX` change. Sends the 80 clocks the card needs to wake up and then CMD0, up to 10 times (a card that was just powered may not answer the first one), then a few more commands, ACMD41 can take a second. |
 | `BIOS_SD_READ_BLOCK` | `BIOS_SD_LBA` (4 bytes) = the block, `BIOS_SD_BUF` (2 bytes) = where to put the 512 bytes | the block in memory, `BIOS_SD_BUF` advanced by 512 | | clear = OK, set = error with the code in A | 12 | Run `BIOS_SD_INIT` first. A, X, Y and `PTR_TX` change. About 0.11 s for the 512 bytes. See [SD card](#sd-card) for the error codes. |
 | `BIOS_BASIC_COLD` | Cold start MS BASIC (new program, memory cleared) |
 | $801B | `BIOS_BASIC_WARM` | Warm start MS BASIC (keeps the program and variables) |
@@ -197,7 +197,7 @@ defined. In this BIOS:
 | `BIOS_VIA_SET_DDR` | X = VIA index, Y = port (0 = A, 1 = B), A = direction bits (1 = output) | | A, X, Y | clear = done. Set = failed: no such VIA, VIA not found, or port not 0 or 1 | 5 | A failed call does nothing. |
 | `BIOS_VIA_READ` | X = VIA index, Y = port | A = the value | X, Y | the same | 5 | |
 | `BIOS_VIA_WRITE` | X = VIA index, Y = port, A = the value | | A, X, Y | the same | 5 | |
-| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 1.0.0 is A=1, X=0, Y=0. |
+| `BIOS_VERSION` | | A = major, X = minor, Y = patch | | | 0 | 1.0.1 is A=1, X=0, Y=1. |
 | `BIOS_DELAY_MS` | A = milliseconds, 0 to 255 (0 returns at once) | | A, X, Y and **all the flags** | | 4 | Counts cycles at 1.8432 MHz: N ms take 1844 * N + 43 cycles, never shorter than asked. The 10 ms timer tick makes it about 0.35% longer. For more than 255 ms call it again. |
 | `BIOS_REG_SAVE` | | `BIOS_REG_A`, `BIOS_REG_X`, `BIOS_REG_Y`, `BIOS_REG_P` (the flags without the B flag) and `BIOS_REG_SP` (the stack pointer the caller has after the call) in zero page | A, X, Y and **all the flags** | | 1 | Shares the bytes of the Intel HEX scratch: a load or a save destroys what it saved. |
 | `BIOS_BASIC_COLD` | | | | | | Does not return. MS BASIC cold start (new program, memory cleared). Sets `BASIC_STARTED`. |
@@ -377,14 +377,27 @@ The arguments are zero page variables (addresses in [ZEROPAGE_MAP.md](ZEROPAGE_M
         bcs error               ; A = the code
 ```
 
-- `BIOS_SD_INIT` is not called at reset: it needs a card and takes a while. It sets `BIOS_SD_TYPE`, and `SD_ERR` if it failed.
+- `BIOS_SD_INIT` is not called at reset: it needs a card and takes a while. It sets `BIOS_SD_TYPE`, and `SD_ERR` if it failed. With no card it gives up after about 0.2 s of CMD0 tries, with the error `SD_E_INIT_CMD0`.
 - SDHC and SDXC cards are block addressed, the block number goes to the card as it is. SDSC and MMC cards are byte addressed, the BIOS sends block * 512. The card must be 2 GB or less, so the block number
   has to be below 2^23, otherwise the routine returns `SD_E_RANGE`.
 - `BIOS_SD_BUF` is advanced by 512 after a good read, so reading the next block at once fills the next 512 bytes. `BIOS_SD_LBA` is not changed.
 - The 6 bytes of the CMD17 command are built on the stack and removed before the routine returns.
 - Only reading is there for now. Writing a block will be added to the same file.
 
-### Error codes
+### Errors of `BIOS_SD_INIT`
+
+On failure carry is set and A has the step that failed (`SD_E_INIT_*` in `bios_jumptable.inc`), and `BIOS_SD_TYPE` is `SD_ERR`:
+
+| A | Meaning |
+|---|---|
+| `SD_E_INIT_CMD0` $01 | CMD0 did not get $01 after 10 tries: no card, or it does not answer (wiring, power, pull-ups) |
+| `SD_E_INIT_CMD8` $02 | CMD8 was answered but the voltage or the echo pattern is wrong |
+| `SD_E_INIT_ACMD41` $03 | CMD55 was refused, or the card did not become ready in time |
+| `SD_E_INIT_OCR` $04 | CMD58 (read the OCR) failed |
+| `SD_E_INIT_BLKLEN` $05 | CMD16 (block size 512) failed |
+| `SD_E_INIT_MMC` $06 | An MMC card did not become ready in time (CMD1) |
+
+### Errors of `BIOS_SD_READ_BLOCK`
 
 `BIOS_SD_READ_BLOCK` returns carry set and one of these in A (the `SD_E_*` ones are in `bios_jumptable.inc`):
 
