@@ -7,6 +7,12 @@
 ; Make with: ./make_usr.sh sd_test.s
 ; It outputs a ./out/sd_test.hex file which can be loaded to WozMon with 'L'. The address of SD_test
 ; is in the label list at the end of the build output, run it with that address and R.
+; Tested on the board (BIOS v0.21.0) and is working, inits the SD Card and reads a sector into memory
+; If you want to print (ASCII) the sector read in page 3 you can use the following:
+; \0700: A2 00 BD 00 03 20 06 80 E8 D0 F7 A2 00 BD 00 04 20 06 80 E8 D0 F7 60
+; \0700R
+; to change the Page update it in $0704 (\0704: 04 > for page 4)
+;
 .setcpu "65C02"
 .debuginfo +
 
