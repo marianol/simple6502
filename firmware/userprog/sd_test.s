@@ -30,7 +30,8 @@ TEST_LBA   = 1          ; the block that is read
 ; The LEDs (bit 7 is the left most):
 ;   %00000001  start
 ;   %00000011  BIOS_SD_INIT running
-;   %11110000  BIOS_SD_INIT failed (it stops here)
+;   %1111 cccc BIOS_SD_INIT failed (it stops here), cccc is the step that failed (SD_E_INIT_*): 1 CMD0 (no answer), 2 CMD8,
+;              3 ACMD41, 4 CMD58, 5 CMD16, 6 CMD1 (MMC)
 ;   %1010 00tt BIOS_SD_INIT OK, tt is the card type held for 1.5 s: 01 MMC, 10 SDSC, 11 SDHC
 ;   %00000111  reading the block
 ;   %11111111  steady: the block was read, the test passed
@@ -50,7 +51,7 @@ SD_test:
   sta LED_PORT
   jsr BIOS_SD_INIT
   bcc @init_ok
-  lda #%11110000          ; BIOS_SD_INIT failed
+  ora #%11110000          ; BIOS_SD_INIT failed, A = the step (1-6)
   sta LED_PORT
   rts
 
