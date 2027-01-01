@@ -23,6 +23,8 @@ To run it on the board or in the emulator:
 ## Files
 
 - `userprg.s`: the empty scratchpad program.
+- `via_test.s`: tests a 6522 VIA on an I/O slot (the registers, both timers, the IFR/IER logic, the ports and control lines with a few jumper wires, and the /IRQ pin). Menu on the serial port, see the header of the file for the wiring. Build it with `./make_usr.sh via_test.s`.
+- `led_dance.s`: plays with the LEDs on port B.
 - `sd_test.s`: tests the BIOS SD routines (`BIOS_SD_INIT`, `BIOS_SD_READ_BLOCK`) and shows the stages and the result on the Port B LEDs. Build it with `./make_usr.sh sd_test.s`.
 - `SPI_init_working.s`: a copy of the first working SD init, from before the SPI and SD code moved into the BIOS. It is not built.
 - `simple6502_RAM-Only.cfg`: linker config. The program goes in the `USR_PROGRAM`
