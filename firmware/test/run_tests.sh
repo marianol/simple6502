@@ -3,8 +3,9 @@
 # run_tests.sh - Build the BIOS and run the sim65 tests in this folder.
 #
 # Usage:   ./run_tests.sh [name ...]
-#   name   Run only name_test.s (for example "via_ports"), or "serial" for the py65 tests
-#          (serial_tests.py). Default: every *_test.s here and the serial tests.
+#   name   Run only name_test.s (for example "via_ports"), "serial" for the py65 tests
+#          (serial_tests.py) or "via" for the tests of userprog/via_test.s (via_tests.py, they
+#          also need py65). Default: every *_test.s here, the serial tests and the via tests.
 #
 # Environment:
 #   TEST_ROM=file   Use this 32K ROM image instead of building the BIOS (to test a ROM you built
@@ -13,13 +14,14 @@
 #
 # Each *_test.s is assembled with ca65, linked with test_ram.cfg and run in sim65 with the ROM at $8000.
 # The serial tests (serial_tests.py) need a key to be typed, which sim65 cannot do. They run the full ROM
-# in py65 (pip install py65), if it is installed, else they are skipped.
+# in py65 (pip install py65), if it is installed, else they are skipped. The via tests (via_tests.py) run
+# userprog/via_test.s against a model of a 6522 (via_model.py) in py65 too.
 # The ROMs are built in a temporary folder, nothing in out/ is touched. Exit code: 0 = all passed.
 
 set -o nounset
 
 if [[ "${1-}" =~ ^-*h(elp)?$ ]]; then
-    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
 fi
 
@@ -55,12 +57,14 @@ make_image() {  # test.bin rom.bin out.img
 }
 
 run_serial=0
+run_via=0
 names=()
 if [ $# -eq 0 ]; then
     run_serial=1
+    run_via=1
 else
     for n in "$@"; do
-        if [ "$n" = "serial" ]; then run_serial=1; else names+=("$n"); fi
+        if [ "$n" = "serial" ]; then run_serial=1; elif [ "$n" = "via" ]; then run_via=1; else names+=("$n"); fi
     done
 fi
 tests=()
@@ -69,7 +73,7 @@ if [ $# -eq 0 ]; then
 else
     for n in "${names[@]+"${names[@]}"}"; do tests+=("$here/${n%_test}_test.s"); done
 fi
-[ ${#tests[@]} -gt 0 ] || [ "$run_serial" -eq 1 ] || { echo "No tests found." >&2; exit 2; }
+[ ${#tests[@]} -gt 0 ] || [ "$run_serial" -eq 1 ] || [ "$run_via" -eq 1 ] || { echo "No tests found." >&2; exit 2; }
 rom=""
 if [ ${#tests[@]} -gt 0 ]; then
     if [ -n "${TEST_ROM-}" ]; then
@@ -129,7 +133,7 @@ for src in "${tests[@]+"${tests[@]}"}"; do
     fi
 done
 
-if [ "$run_serial" -eq 1 ]; then
+if [ "$run_serial" -eq 1 ] || [ "$run_via" -eq 1 ]; then
     if ! python3 -c 'import py65' >/dev/null 2>&1; then
         echo "SKIP serial_tests: py65 is not installed (pip install py65)"
     else
@@ -145,14 +149,18 @@ if [ "$run_serial" -eq 1 ]; then
             ld65 -C "$fw/simple6502.cfg" "$tmp/F_BIOS.o" "$tmp/F_WOZMON.o" "$tmp/F_BASIC.o" "$tmp/F_KRUSADER.o" -o "$full" ||
                 { echo "The full ROM build failed." >&2; exit 2; }
         fi
-        if ROM="$full" python3 -W ignore "$here/serial_tests.py" >"$tmp/serial.log" 2>&1; then
-            echo "PASS serial_tests ($(grep -E '^Ran ' "$tmp/serial.log" | head -1))"
-            passed=$((passed + 1))
-        else
-            echo "FAIL serial_tests:"
-            tail -40 "$tmp/serial.log" | sed 's/^/    /'
-            failed=$((failed + 1))
-        fi
+        for suite in serial via; do
+            if [ "$suite" = "serial" ] && [ "$run_serial" -ne 1 ]; then continue; fi
+            if [ "$suite" = "via" ] && [ "$run_via" -ne 1 ]; then continue; fi
+            if ROM="$full" python3 -W ignore "$here/${suite}_tests.py" >"$tmp/$suite.log" 2>&1; then
+                echo "PASS ${suite}_tests ($(grep -E '^Ran ' "$tmp/$suite.log" | head -1))"
+                passed=$((passed + 1))
+            else
+                echo "FAIL ${suite}_tests:"
+                tail -40 "$tmp/$suite.log" | sed 's/^/    /'
+                failed=$((failed + 1))
+            fi
+        done
     fi
 fi
 echo "$passed passed, $failed failed"

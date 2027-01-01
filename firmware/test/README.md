@@ -1,6 +1,6 @@
 # Tests
 
-There are two kinds of tests, and `run_tests.sh` runs both.
+There are three kinds of tests, and `run_tests.sh` runs all of them.
 
 - `*_test.s`: tests of the BIOS routines that run in **sim65**, the simulator that comes with cc65. They need no input.
 - `serial_tests.py`: tests that need a key to be typed, or look at what is sent over the serial port. They run the complete ROM in
@@ -8,6 +8,9 @@ There are two kinds of tests, and `run_tests.sh` runs both.
   `serial_out_nibble` and `serial_out_hex`, the Intel HEX routines, `BIOS_WOZ_RUNLINE` and the WozMon commands, the BRK vector and the
   timer interrupt (`TOCKS`), Krusader (cold and warm start, assemble and run, `S` and `O`, `H`, the mini-monitor) and BASIC `SAVE` and
   `LOAD`. They need `pip install py65`, and they are skipped without it.
+- `via_tests.py`: tests of `userprog/via_test.s`, the VIA test program. It is assembled here and run in py65 against `via_model.py`, a model of a 6522 (ports wired
+  PAn-PBn, timers, IFR/IER, CA1/CB1 edges, the /IRQ pin) that the tests can make wrong (a missing wire, a stuck bit, a slow timer, an empty socket) to see that every
+  check of the program reports it. `via_model.py` is generic, it can be attached to the board at any address to test any other program that uses a VIA.
 
 ## Run
 
@@ -15,6 +18,7 @@ There are two kinds of tests, and `run_tests.sh` runs both.
 ./run_tests.sh              # build the BIOS and run every *_test.s, then build the full ROM and run the serial tests
 ./run_tests.sh via_ports    # run only via_ports_test.s
 ./run_tests.sh serial       # run only the serial tests (py65)
+./run_tests.sh via          # run only the VIA test program tests (py65)
 TEST_ROM=../out/simple6502.bin ./run_tests.sh   # test a ROM image you already have (the serial tests need the full ROM)
 ROM=../out/simple6502.bin python3 serial_tests.py -v   # the serial tests alone, verbose, or one test: ... TestGetline.test_upper
 ```
